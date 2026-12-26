@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>elytra settings</title>
+    <link rel="stylesheet" href="options.css">
+</head>
+<body>
+    <main class="shell">
+        <header class="brand">
+            <div class="brand-mark" aria-hidden="true">e</div>
+            <div>
+                <h1>elytra</h1>
+                <p class="tagline">Modal keyboard navigation for Ladybird</p>
+            </div>
+        </header>
+
+        <section class="card" aria-labelledby="keymap-title">
+            <div class="card-head">
+                <h2 id="keymap-title">Keybind preset</h2>
+                <span class="badge">default: Helix</span>
+            </div>
+            <p class="hint">Pick the keybind style. Changes are saved locally and apply to open pages immediately.</p>
+            <form id="keymap-form">
+                <label class="choice">
+                    <input type="radio" name="keymap" value="helix" checked>
+                    <span class="choice-body">
+                        <span class="choice-title">Helix <span class="pill">default</span></span>
+                        <span class="choice-desc"><code>gg</code>/<code>ge</code> top/bottom · <code>i</code>/<code>gi</code> focus first input · <code>f</code>/<code>F</code> link hints · <code>gw</code> hint alias · <code>Ctrl-d</code>/<code>Ctrl-u</code> half page.</span>
+                    </span>
+                </label>
+                <label class="choice">
+                    <input type="radio" name="keymap" value="vim">
+                    <span class="choice-body">
+                        <span class="choice-title">Vim (Neovim)</span>
+                        <span class="choice-desc"><code>gg</code>/<code>G</code> top/bottom · <code>gi</code> focus first input · <code>f</code>/<code>F</code> link hints · <code>Ctrl-d</code>/<code>Ctrl-u</code> half page.</span>
+                    </span>
+                </label>
+            </form>
+            <p id="save-status" class="save-status" role="status"></p>
+        </section>
+
+        <footer class="foot">elytra <span class="dot">·</span> Helix palette <span class="dot">·</span> v0.1.0</footer>
+    </main>
+    <script src="options.js"></script>
+</body>
+</html>

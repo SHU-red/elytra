@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Elytra</title>
+    <style>
+        body { margin: 28px; font: 16px/1.6 ui-sans-serif, system-ui, sans-serif; color: #1c1c1c; }
+        h1 { margin: 0 0 4px; font-size: 26px; }
+        p { margin: 0 0 14px; color: #555; }
+        nav { display: flex; gap: 16px; align-items: center; margin: 14px 0; }
+        a, button { font-size: 17px; padding: 5px 10px; }
+        form { display: flex; flex-direction: column; gap: 8px; width: 320px; margin: 14px 0; }
+        input { font-size: 15px; padding: 6px 8px; }
+        .filler { height: 240px; margin-top: 14px; border-top: 1px dashed #ccc; color: #888; font-size: 13px; padding-top: 8px; }
+    </style>
+</head>
+<body>
+    <h1>elytra — Helix-style link hints</h1>
+    <p>Two-character labels, Helix palette, one-line status bar.</p>
+    <nav>
+        <a href="#first">First link</a>
+        <a href="#second">Second link</a>
+        <button type="button">Button three</button>
+    </nav>
+    <form onsubmit="return false">
+        <input placeholder="first input">
+        <input placeholder="second input">
+    </form>
+    <div class="filler">page content</div>
+    <script>
+        setTimeout(() => {
+            window.dispatchEvent(new KeyboardEvent("keydown", { key: "f", bubbles: true, cancelable: true }));
+        }, 250);
+    </script>
+</body>
+</html>

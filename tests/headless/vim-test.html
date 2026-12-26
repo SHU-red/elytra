@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Elytra Vim Preset Test</title>
+    <style>
+        body { margin: 24px; font: 16px/1.5 sans-serif; }
+        nav { display: flex; gap: 16px; align-items: center; margin: 12px 0; }
+        form { display: flex; flex-direction: column; gap: 8px; width: 340px; margin: 12px 0; }
+        .filler { height: 5000px; margin-top: 16px; border-top: 1px dashed #bbb; color: #777; }
+    </style>
+</head>
+<body>
+    <img src="/slow.png" alt="" width="1" height="1">
+    <h1>Elytra headless test (Vim preset)</h1>
+    <nav>
+        <a id="link1" href="#clicked">First link</a>
+        <a id="link2" href="#second">Second link</a>
+        <button id="btn3" type="button" onclick="this.textContent='BUTTON CLICKED'">Button three</button>
+    </nav>
+    <form onsubmit="return false">
+        <input id="first-input" placeholder="first input">
+    </form>
+    <div class="filler">filler content for scrolling</div>
+    <pre id="results"></pre>
+    <script>
+        const lines = [];
+        const results = document.getElementById("results");
+        const firstInput = document.getElementById("first-input");
+        const btn3 = document.getElementById("btn3");
+
+        function check(name, condition, detail = "") {
+            lines.push(`${condition ? "PASS" : "FAIL"} ${name}${detail ? `: ${detail}` : ""}`);
+        }
+        function press(key, options = {}) {
+            const event = new KeyboardEvent("keydown", {
+                key,
+                bubbles: true,
+                cancelable: true,
+                shiftKey: Boolean(options.shift),
+                ctrlKey: Boolean(options.ctrl),
+            });
+            (options.target ?? window).dispatchEvent(event);
+            return event;
+        }
+        function badges() {
+            return document.querySelectorAll("#elytra-hint-layer .elytra-hint").length;
+        }
+        function statusMode() {
+            return document.querySelector("#elytra-status .elytra-status-mode")?.textContent ?? "";
+        }
+        function statusPreset() {
+            return document.querySelector("#elytra-status .elytra-status-preset")?.textContent ?? "";
+        }
+        function finish() {
+            const failures = lines.filter(line => line.startsWith("FAIL"));
+            lines.push(failures.length === 0 ? "SUMMARY: ALL PASS" : `SUMMARY: ${failures.length} FAILED`);
+            results.textContent = lines.join("\n");
+        }
+
+        function runTests() {
+            check("status preset is vim", statusPreset() === "vim", statusPreset());
+            press("g");
+            press("e");
+            check("ge is unbound in vim preset", scrollY === 0, `scrollY=${scrollY}`);
+            press("g", { shift: true });
+            check("G scrolls to bottom in vim preset", scrollY + innerHeight >= document.documentElement.scrollHeight - 2, `scrollY=${scrollY}`);
+            press("g");
+            press("g");
+            check("gg scrolls to top", scrollY === 0, `scrollY=${scrollY}`);
+            press("g");
+            press("w");
+            check("gw is unbound in vim preset", badges() === 0, `badges=${badges()}`);
+            press("f");
+            press("a");
+            press("c");
+            check("f + two chars clicks button", btn3.textContent === "BUTTON CLICKED" && statusMode() === "NOR", `${btn3.textContent} | ${statusMode()}`);
+            press("g");
+            press("i");
+            check("gi focuses first input", document.activeElement === firstInput, document.activeElement?.id ?? "");
+            press("Escape", { target: firstInput });
+            check("escape returns to normal", document.activeElement === document.body && statusMode() === "NOR", `${statusMode()}`);
+            finish();
+        }
+
+        // The seeded storage.local keymap arrives asynchronously; /slow.png keeps the load event open
+        // long enough for the check to observe it before headless text mode dumps the page.
+        const started = Date.now();
+        (function waitForPreset() {
+            if (statusPreset() === "vim") {
+                runTests();
+                return;
+            }
+            if (Date.now() - started > 1500) {
+                lines.push(`FAIL status preset never became vim: ${statusPreset()}`);
+                finish();
+                return;
+            }
+            setTimeout(waitForPreset, 25);
+        })();
+    </script>
+</body>
+</html>

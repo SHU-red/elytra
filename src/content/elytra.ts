@@ -1,0 +1,552 @@
+// elytra content script: modal key handling, two-character link hints, focus-first-input,
+// and the bottom Helix-style status bar. Runs in the extension wrapper world at document_start.
+import { DEFAULT_KEYMAP, KEYMAPS, normalizeKeymap, type KeymapPreset } from "./keymaps";
+
+interface HintItem {
+    el: HTMLElement;
+    label: string;
+    badge: HTMLSpanElement;
+    dead: boolean;
+}
+
+interface HintState {
+    newTab: boolean;
+    items: HintItem[];
+    buffer: string;
+    layer: HTMLDivElement;
+}
+
+interface StatusBar {
+    root: HTMLDivElement;
+    mode: HTMLSpanElement;
+    preset: HTMLSpanElement;
+    title: HTMLSpanElement;
+    info: HTMLSpanElement;
+}
+
+const ALPHABET = "abcdefghijklmnopqrstuvwxyz";
+const PREFIX_TIMEOUT_MS = 1000;
+const HINT_SELECTOR =
+    'a[href], button, [role="link"], [role="button"], summary, [onclick], [tabindex]:not([tabindex="-1"])';
+const FIELD_TYPES: Readonly<Record<string, true>> = {
+    text: true,
+    search: true,
+    email: true,
+    url: true,
+    tel: true,
+    password: true,
+    number: true,
+    date: true,
+    "datetime-local": true,
+    month: true,
+    week: true,
+    time: true,
+};
+const NON_TEXT_INPUT_TYPES: Readonly<Record<string, true>> = {
+    button: true,
+    submit: true,
+    reset: true,
+    checkbox: true,
+    radio: true,
+    file: true,
+    image: true,
+    hidden: true,
+    range: true,
+    color: true,
+};
+const MODE_LABELS = { normal: "NOR", insert: "INS", hint: "HINT" } as const;
+
+type Mode = keyof typeof MODE_LABELS;
+
+const globalState = globalThis as { __elytraInstalled?: boolean };
+if (!globalState.__elytraInstalled) {
+    globalState.__elytraInstalled = true;
+    install();
+}
+
+function install(): void {
+    let prefix: string | null = null;
+    let prefixTimer = 0;
+    let hintState: HintState | null = null;
+    let status: StatusBar | null = null;
+    let lastTitle = "";
+    let statusFrame = 0;
+    let keymap: Readonly<KeymapPreset> = KEYMAPS[DEFAULT_KEYMAP];
+
+    function isEditable(el: Element | null): boolean {
+        if (!el) return false;
+        if ((el as HTMLElement).isContentEditable) return true;
+        if (el.tagName === "TEXTAREA" || el.tagName === "SELECT") return true;
+        if (el.tagName === "INPUT") {
+            const type = ((el as HTMLInputElement).getAttribute("type") || "text").toLowerCase();
+            return NON_TEXT_INPUT_TYPES[type] !== true;
+        }
+        return false;
+    }
+
+    function isVisible(el: HTMLElement): boolean {
+        const rect = el.getBoundingClientRect();
+        if (rect.width < 2 || rect.height < 2) return false;
+        const style = getComputedStyle(el);
+        if (style.display === "none" || style.visibility === "hidden" || style.visibility === "collapse") return false;
+        return true;
+    }
+
+    function consume(event: Event): void {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+    }
+
+    function clearPrefix(): void {
+        prefix = null;
+        if (prefixTimer) {
+            clearTimeout(prefixTimer);
+            prefixTimer = 0;
+        }
+    }
+
+    function scrollToBottom(): void {
+        window.scrollTo(0, document.documentElement.scrollHeight);
+    }
+
+    function currentMode(): Mode {
+        if (hintState) return "hint";
+        if (isEditable(document.activeElement)) return "insert";
+        return "normal";
+    }
+
+    function scrollLabel(): string {
+        const max = Math.max(1, document.documentElement.scrollHeight - innerHeight);
+        const position = Math.min(Math.max(scrollY, 0), max);
+        if (position <= 0) return "top";
+        if (position >= max - 1) return "bot";
+        return `${Math.round((position / max) * 100)}%`;
+    }
+
+    function ensureStatusBar(): void {
+        if (status) return;
+        const rootElement = document.documentElement;
+        if (!rootElement) return;
+        const root = document.createElement("div");
+        root.id = "elytra-status";
+        root.setAttribute("aria-hidden", "true");
+        const mode = document.createElement("span");
+        mode.className = "elytra-status-mode";
+        mode.dataset.mode = "normal";
+        mode.textContent = MODE_LABELS.normal;
+        const brand = document.createElement("span");
+        brand.className = "elytra-status-brand";
+        brand.textContent = "elytra";
+        const preset = document.createElement("span");
+        preset.className = "elytra-status-preset";
+        preset.textContent = keymap.label;
+        const separator = document.createElement("span");
+        separator.className = "elytra-status-sep";
+        separator.textContent = "│";
+        const title = document.createElement("span");
+        title.className = "elytra-status-title";
+        const spacer = document.createElement("span");
+        spacer.className = "elytra-status-spacer";
+        const info = document.createElement("span");
+        info.className = "elytra-status-info";
+        root.append(mode, brand, preset, separator, title, spacer, info);
+        rootElement.appendChild(root);
+        status = { root, mode, preset, title, info };
+        refreshStatus();
+    }
+
+    function refreshStatus(): void {
+        if (!status) return;
+        const mode = currentMode();
+        status.mode.textContent = MODE_LABELS[mode];
+        status.mode.dataset.mode = mode;
+        status.preset.textContent = keymap.label;
+        const title = `${location.host}${location.pathname}`;
+        if (title !== lastTitle) {
+            lastTitle = title;
+            status.title.textContent = title;
+        }
+        let info: string;
+        if (mode === "hint") {
+            const state = hintState;
+            if (state) {
+                const total = state.items.length;
+                const remaining = state.items.filter(
+                    item => !item.dead && (!state.buffer || item.label.startsWith(state.buffer))
+                ).length;
+                const parts: string[] = [];
+                if (state.newTab) parts.push("new tab bg");
+                parts.push(`hints ${remaining}/${total}`);
+                if (state.buffer) parts.push(state.buffer);
+                info = parts.join(" · ");
+            } else {
+                info = scrollLabel();
+            }
+        } else if (mode === "insert") {
+            const el = document.activeElement as HTMLElement | null;
+            info = el?.getAttribute("placeholder") || el?.id || "editable";
+        } else {
+            info = scrollLabel();
+        }
+        status.info.textContent = info;
+    }
+
+    function refreshStatusSoon(): void {
+        if (statusFrame) return;
+        statusFrame = requestAnimationFrame(() => {
+            statusFrame = 0;
+            refreshStatus();
+        });
+    }
+
+    function applyKeymap(value: unknown): void {
+        keymap = KEYMAPS[normalizeKeymap(value)];
+        if (status) {
+            status.preset.textContent = keymap.label;
+            refreshStatus();
+        }
+    }
+
+    function findFirstField(): HTMLElement | null {
+        for (const el of document.querySelectorAll<HTMLElement>("input, textarea, [contenteditable]")) {
+            const input = el as HTMLInputElement;
+            if (input.disabled || input.readOnly) continue;
+            if (el.tagName === "INPUT") {
+                const type = (el.getAttribute("type") || "text").toLowerCase();
+                if (FIELD_TYPES[type] !== true) continue;
+            } else if (el.tagName !== "TEXTAREA") {
+                if (el.getAttribute("contenteditable") === "false") continue;
+            }
+            if (!isVisible(el)) continue;
+            return el;
+        }
+        return null;
+    }
+
+    function focusFirstField(): boolean {
+        const el = findFirstField();
+        if (!el) return false;
+        try {
+            el.focus({ preventScroll: true });
+        } catch {
+            el.focus();
+        }
+        try {
+            el.scrollIntoView({ block: "center", inline: "nearest" });
+        } catch {
+            el.scrollIntoView();
+        }
+        const input = el as HTMLInputElement;
+        if ((el.tagName === "INPUT" || el.tagName === "TEXTAREA") && typeof input.setSelectionRange === "function") {
+            try {
+                input.setSelectionRange(input.value.length, input.value.length);
+            } catch {}
+        }
+        refreshStatus();
+        return true;
+    }
+
+    function collectHintTargets(): HTMLElement[] {
+        const visible: HTMLElement[] = [];
+        for (const el of document.querySelectorAll<HTMLElement>(HINT_SELECTOR)) {
+            if (el.closest("#elytra-hint-layer")) continue;
+            if ((el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true") continue;
+            if (!isVisible(el)) continue;
+            const rect = el.getBoundingClientRect();
+            if (rect.bottom <= 0 || rect.right <= 0 || rect.top >= innerHeight || rect.left >= innerWidth) continue;
+            if (visible.some(other => other !== el && other.contains(el))) continue;
+            visible.push(el);
+        }
+        return visible;
+    }
+
+    function repositionHints(): void {
+        const state = hintState;
+        if (!state) return;
+        const maxX = Math.max(0, innerWidth - 30);
+        const maxY = Math.max(0, innerHeight - 20);
+        for (const item of state.items) {
+            const rect = item.el.getBoundingClientRect();
+            item.dead = !item.el.isConnected || rect.width === 0 || rect.height === 0;
+            if (item.dead) {
+                item.badge.style.display = "none";
+                continue;
+            }
+            const x = Math.min(Math.max(rect.left + 2, 0), maxX);
+            let y = rect.top - 17;
+            if (y < 2) y = rect.top + 2;
+            item.badge.style.left = `${x}px`;
+            item.badge.style.top = `${Math.min(Math.max(y, 0), maxY)}px`;
+        }
+        applyHintFilter();
+    }
+
+    function applyHintFilter(): void {
+        const state = hintState;
+        if (!state) return;
+        const buffer = state.buffer;
+        for (const item of state.items) {
+            const matches = !item.dead && (!buffer || item.label.startsWith(buffer));
+            item.badge.style.display = matches ? "" : "none";
+        }
+        refreshStatus();
+    }
+
+    function enterHints(newTab: boolean): boolean {
+        exitHints();
+        const targets = collectHintTargets();
+        if (targets.length === 0) return false;
+        const limited = targets.slice(0, ALPHABET.length * ALPHABET.length);
+        const layer = document.createElement("div");
+        layer.id = "elytra-hint-layer";
+        layer.setAttribute("aria-hidden", "true");
+        const items: HintItem[] = limited.map((el, index) => {
+            const label = ALPHABET[Math.floor(index / ALPHABET.length)] + ALPHABET[index % ALPHABET.length];
+            const badge = document.createElement("span");
+            badge.className = "elytra-hint";
+            badge.textContent = label;
+            layer.appendChild(badge);
+            return { el, label, badge, dead: false };
+        });
+        document.documentElement.appendChild(layer);
+        hintState = { newTab, items, buffer: "", layer };
+        window.addEventListener("scroll", repositionHints, true);
+        window.addEventListener("resize", repositionHints);
+        repositionHints();
+        return true;
+    }
+
+    function exitHints(): void {
+        const state = hintState;
+        if (!state) return;
+        window.removeEventListener("scroll", repositionHints, true);
+        window.removeEventListener("resize", repositionHints);
+        state.layer.remove();
+        hintState = null;
+        refreshStatus();
+    }
+
+    function activateHint(item: HintItem, newTab: boolean): void {
+        const el = item.el;
+        exitHints();
+        if (newTab) {
+            const anchor = el.closest("a[href]") as HTMLAnchorElement | null;
+            const href = anchor ? anchor.href : null;
+            if (href && /^(https?|file|ftp):/i.test(href)) {
+                browser.runtime.sendMessage({ type: "elytra:openBackgroundTab", url: href }).then(
+                    response => {
+                        const result = response as { ok?: boolean } | undefined;
+                        if (!result?.ok) console.error("elytra: openBackgroundTab failed", response);
+                    },
+                    (error: unknown) => console.error("elytra: openBackgroundTab failed", error)
+                );
+                return;
+            }
+        }
+        try {
+            el.click();
+        } catch (error) {
+            console.error("elytra: click failed", error);
+        }
+    }
+
+    function handleHintKey(event: KeyboardEvent): void {
+        const state = hintState;
+        if (!state) return;
+        consume(event);
+        if (event.key === "Escape") {
+            exitHints();
+            return;
+        }
+        if (event.key === "Backspace") {
+            state.buffer = state.buffer.slice(0, -1);
+            applyHintFilter();
+            return;
+        }
+        if (event.ctrlKey || event.altKey || event.metaKey) return;
+        const lower = event.key.length === 1 ? event.key.toLowerCase() : "";
+        if (!lower || !ALPHABET.includes(lower)) return;
+        state.buffer += lower;
+        if (!state.items.some(item => !item.dead && item.label.startsWith(state.buffer))) {
+            state.buffer = "";
+            applyHintFilter();
+            return;
+        }
+        if (state.buffer.length === 2) {
+            const item = state.items.find(candidate => !candidate.dead && candidate.label === state.buffer);
+            if (item) {
+                activateHint(item, state.newTab);
+                return;
+            }
+            state.buffer = "";
+        }
+        applyHintFilter();
+    }
+
+    function onKeyDown(event: KeyboardEvent): void {
+        if (event.isComposing || event.key === "Dead" || event.key === "Process") return;
+
+        if (hintState) {
+            handleHintKey(event);
+            return;
+        }
+
+        const active = document.activeElement;
+        if (isEditable(active)) {
+            if (event.key === "Escape" && !event.ctrlKey && !event.altKey && !event.metaKey) {
+                consume(event);
+                (active as HTMLElement).blur();
+                refreshStatus();
+            }
+            return;
+        }
+
+        // Ladybird may report a shifted letter as its lowercase key with shiftKey set, so normalize both forms.
+        const key = event.shiftKey && event.key.length === 1 ? event.key.toUpperCase() : event.key;
+
+        if (event.ctrlKey && !event.altKey && !event.metaKey) {
+            const lower = key.toLowerCase();
+            if (lower === "d") {
+                consume(event);
+                window.scrollBy(0, innerHeight * 0.5);
+                refreshStatusSoon();
+                return;
+            }
+            if (lower === "u") {
+                consume(event);
+                window.scrollBy(0, -innerHeight * 0.5);
+                refreshStatusSoon();
+                return;
+            }
+            if (lower === "f") {
+                consume(event);
+                window.scrollBy(0, innerHeight * 0.9);
+                refreshStatusSoon();
+                return;
+            }
+            if (lower === "b") {
+                consume(event);
+                window.scrollBy(0, -innerHeight * 0.9);
+                refreshStatusSoon();
+                return;
+            }
+            return;
+        }
+        if (event.altKey || event.metaKey) return;
+
+        if (prefix === "g") {
+            clearPrefix();
+            consume(event);
+            if (key === "g") {
+                window.scrollTo(0, 0);
+                refreshStatusSoon();
+                return;
+            }
+            if (key === "e" && keymap.bottom === "ge") {
+                scrollToBottom();
+                refreshStatusSoon();
+                return;
+            }
+            if (key === "i") {
+                focusFirstField();
+                return;
+            }
+            if (key === "w" && keymap.hintAlias === "gw") {
+                enterHints(false);
+                return;
+            }
+            return;
+        }
+
+        if (key === "g" && !event.shiftKey) {
+            consume(event);
+            prefix = "g";
+            prefixTimer = setTimeout(() => {
+                prefix = null;
+                prefixTimer = 0;
+            }, PREFIX_TIMEOUT_MS);
+            return;
+        }
+
+        switch (key) {
+            case "j":
+                consume(event);
+                window.scrollBy(0, 70);
+                refreshStatusSoon();
+                break;
+            case "k":
+                consume(event);
+                window.scrollBy(0, -70);
+                refreshStatusSoon();
+                break;
+            case "h":
+                consume(event);
+                window.scrollBy(-70, 0);
+                break;
+            case "l":
+                consume(event);
+                window.scrollBy(70, 0);
+                break;
+            case "G":
+                if (keymap.bottom === "G") {
+                    consume(event);
+                    scrollToBottom();
+                    refreshStatusSoon();
+                }
+                break;
+            case "f":
+                consume(event);
+                enterHints(false);
+                break;
+            case "F":
+                consume(event);
+                enterHints(true);
+                break;
+            case "i":
+                consume(event);
+                focusFirstField();
+                break;
+            case "r":
+                consume(event);
+                location.reload();
+                break;
+            case "H":
+                consume(event);
+                history.back();
+                break;
+            case "L":
+                consume(event);
+                history.forward();
+                break;
+        }
+    }
+
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("scroll", refreshStatusSoon, true);
+    window.addEventListener("resize", refreshStatusSoon);
+    window.addEventListener(
+        "focusin",
+        event => {
+            const target = event.target;
+            if (hintState && target instanceof Element && isEditable(target)) exitHints();
+            refreshStatus();
+        },
+        true
+    );
+    window.addEventListener("focusout", () => refreshStatusSoon(), true);
+    window.addEventListener("blur", () => {
+        clearPrefix();
+        exitHints();
+    });
+    ensureStatusBar();
+    if (!status) window.addEventListener("DOMContentLoaded", ensureStatusBar, { once: true });
+    try {
+        browser.storage.local.get({ keymap: DEFAULT_KEYMAP }).then(
+            items => applyKeymap(items.keymap),
+            () => {}
+        );
+        browser.storage.onChanged.addListener((changes, area) => {
+            if (area === "local" && changes.keymap) applyKeymap(changes.keymap.newValue);
+        });
+    } catch {}
+}

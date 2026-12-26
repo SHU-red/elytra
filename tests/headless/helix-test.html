@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Elytra Helix Preset Test</title>
+    <style>
+        body { margin: 24px; font: 16px/1.5 sans-serif; }
+        nav { display: flex; gap: 16px; align-items: center; margin: 12px 0; }
+        form { display: flex; flex-direction: column; gap: 8px; width: 340px; margin: 12px 0; }
+        #many { font-size: 11px; line-height: 1.4; margin: 8px 0; max-width: 700px; }
+        #many a { margin-right: 6px; }
+        .filler { height: 5000px; margin-top: 16px; border-top: 1px dashed #bbb; color: #777; }
+    </style>
+</head>
+<body>
+    <h1>Elytra headless test (Helix default)</h1>
+    <nav>
+        <a id="link1" href="#clicked">First link</a>
+        <a id="link2" href="#second">Second link</a>
+        <button id="btn3" type="button" onclick="this.textContent='BUTTON CLICKED'">Button three</button>
+    </nav>
+    <form onsubmit="return false">
+        <input type="hidden" id="hidden-input" value="hidden">
+        <input id="disabled-input" disabled placeholder="disabled input">
+        <input id="first-input" placeholder="first input">
+        <input id="second-input" placeholder="second input">
+    </form>
+    <div id="many"></div>
+    <div class="filler">filler content for scrolling</div>
+    <h2 id="bottom-marker">BOTTOM MARKER</h2>
+    <pre id="results"></pre>
+    <script>
+        const many = document.getElementById("many");
+        for (let i = 1; i <= 27; ++i) {
+            const link = document.createElement("a");
+            link.href = `#m${i}`;
+            link.textContent = `m${i}`;
+            many.append(link);
+        }
+
+        const lines = [];
+        const results = document.getElementById("results");
+        const firstInput = document.getElementById("first-input");
+        const btn3 = document.getElementById("btn3");
+        let pageKeydowns = 0;
+        window.addEventListener("keydown", () => {
+            pageKeydowns += 1;
+        });
+
+        function check(name, condition, detail = "") {
+            lines.push(`${condition ? "PASS" : "FAIL"} ${name}${detail ? `: ${detail}` : ""}`);
+        }
+        function press(key, options = {}) {
+            const event = new KeyboardEvent("keydown", {
+                key,
+                code: options.code ?? "",
+                bubbles: true,
+                cancelable: true,
+                shiftKey: Boolean(options.shift),
+                ctrlKey: Boolean(options.ctrl),
+                altKey: Boolean(options.alt),
+                metaKey: Boolean(options.meta),
+            });
+            (options.target ?? window).dispatchEvent(event);
+            return event;
+        }
+        function badges() {
+            return Array.from(document.querySelectorAll("#elytra-hint-layer .elytra-hint"));
+        }
+        function visibleBadges() {
+            return badges().filter(badge => badge.style.display !== "none");
+        }
+        function statusMode() {
+            return document.querySelector("#elytra-status .elytra-status-mode")?.textContent ?? "";
+        }
+        function statusInfo() {
+            return document.querySelector("#elytra-status .elytra-status-info")?.textContent ?? "";
+        }
+        function statusPreset() {
+            return document.querySelector("#elytra-status .elytra-status-preset")?.textContent ?? "";
+        }
+        function activeName() {
+            const el = document.activeElement;
+            return el ? el.id || el.tagName : "none";
+        }
+
+        (() => {
+            check("statusbar exists", Boolean(document.getElementById("elytra-status")));
+            check("statusbar initial mode", statusMode() === "NOR", statusMode());
+            check("statusbar default keymap preset", statusPreset() === "helix", statusPreset());
+            check("statusbar initial scroll", statusInfo() === "top", statusInfo());
+
+            press("f");
+            const labels = badges().map(badge => badge.textContent);
+            check("f opens 30 hints", badges().length === 30, `badges=${badges().length}`);
+            check(
+                "two-char labels in DOM order",
+                labels[0] === "aa" && labels[1] === "ab" && labels[2] === "ac" && labels[29] === "bd",
+                `${labels.slice(0, 4).join(",")} ... ${labels[labels.length - 1]}`
+            );
+            check("hint mode status", statusMode() === "HINT" && statusInfo() === "hints 30/30", `${statusMode()} | ${statusInfo()}`);
+            check("handled key not seen by page", pageKeydowns === 0, `pageKeydowns=${pageKeydowns}`);
+
+            press("b");
+            check("prefix filters hints", visibleBadges().length === 4, `visible=${visibleBadges().length}`);
+            check("prefix shown in status", statusMode() === "HINT" && statusInfo() === "hints 4/30 · b", statusInfo());
+            press("Backspace");
+            check("backspace restores hints", visibleBadges().length === 30, `visible=${visibleBadges().length}`);
+            press("Escape");
+            check("escape closes hints", badges().length === 0 && statusMode() === "NOR", `${badges().length} | ${statusMode()}`);
+
+            press("f");
+            press("a");
+            press("c");
+            check("two-char hint clicks button", btn3.textContent === "BUTTON CLICKED", btn3.textContent);
+            check("hint mode exits after activation", badges().length === 0 && statusMode() === "NOR", `${badges().length} | ${statusMode()}`);
+
+            press("f");
+            press("a");
+            press("a");
+            check("two-char hint follows link", location.hash === "#clicked", `hash=${location.hash}`);
+
+            press("i");
+            check("i focuses first visible enabled input", document.activeElement === firstInput, activeName());
+            check("focused input status", statusMode() === "INS" && statusInfo() === "first input", `${statusMode()} | ${statusInfo()}`);
+            const passThrough = press("f", { target: firstInput });
+            check("typing passes through while input focused", !passThrough.defaultPrevented && document.activeElement === firstInput, `prevented=${passThrough.defaultPrevented} active=${activeName()}`);
+            press("Escape", { target: firstInput });
+            check("escape blurs input", document.activeElement === document.body && statusMode() === "NOR", `active=${activeName()} mode=${statusMode()}`);
+
+            press("g");
+            press("i");
+            check("gi focuses first input", document.activeElement === firstInput, activeName());
+            press("Escape", { target: firstInput });
+            check("gi escape returns to normal", document.activeElement === document.body && statusMode() === "NOR", `active=${activeName()} mode=${statusMode()}`);
+
+            press("f", { shift: true });
+            check(
+                "shift-f opens new-tab hint mode",
+                badges().length === 30 && statusMode() === "HINT" && statusInfo().includes("new tab bg") && statusInfo().includes("hints 30/30"),
+                `${badges().length} | ${statusMode()} | ${statusInfo()}`
+            );
+            press("Escape");
+            check("escape closes new-tab hints", badges().length === 0 && statusMode() === "NOR", `${badges().length} | ${statusMode()}`);
+
+            press("g");
+            press("w");
+            check("gw alias opens hints", badges().length === 30, `badges=${badges().length}`);
+            press("Escape");
+
+            press("j");
+            check("j scrolls down", scrollY > 0, `scrollY=${scrollY}`);
+            press("g");
+            press("g");
+            check("gg scrolls to top", scrollY === 0, `scrollY=${scrollY}`);
+            press("g");
+            press("e");
+            check("ge scrolls to bottom", scrollY + innerHeight >= document.documentElement.scrollHeight - 2, `scrollY=${scrollY}`);
+            press("g");
+            press("g");
+            press("g", { shift: true });
+            check("G is unbound in Helix preset", scrollY === 0, `scrollY=${scrollY}`);
+            press("g");
+            press("g");
+            press("d", { ctrl: true });
+            check("ctrl-d scrolls half page", scrollY > innerHeight * 0.4 && scrollY < innerHeight * 0.6, `scrollY=${scrollY} innerHeight=${innerHeight}`);
+
+            const failures = lines.filter(line => line.startsWith("FAIL"));
+            lines.push(failures.length === 0 ? "SUMMARY: ALL PASS" : `SUMMARY: ${failures.length} FAILED`);
+            results.textContent = lines.join("\n");
+        })();
+    </script>
+</body>
+</html>
