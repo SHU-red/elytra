@@ -25,6 +25,7 @@ const outDir = path.join(repoRoot, "docs", "screenshots");
 await mkdir(outDir, { recursive: true });
 const tempDir = await mkdtemp(path.join(path.dirname(stage.dir), "shots-"));
 let shotHints = null;
+let shotTyped = null;
 let shotOptions = null;
 
 try {
@@ -34,13 +35,27 @@ try {
         profileDir: profile.dir,
         url: `${server.baseUrl}/shot-hints.html`,
         outPath: hintsPath,
-        width: 1200,
-        height: 800,
+        width: 900,
+        height: 640,
         delay: 2,
     });
     if (hints.code !== 0) throw new Error(`hints screenshot failed:\n${hints.output}`);
     await cp(hintsPath, path.join(outDir, "hints.png"));
     shotHints = path.join(outDir, "hints.png");
+
+    const typedPath = path.join(tempDir, "typed.png");
+    const typed = await runScreenshot(ladybird, {
+        extDir: stage.dir,
+        profileDir: profile.dir,
+        url: `${server.baseUrl}/shot-typed.html`,
+        outPath: typedPath,
+        width: 900,
+        height: 640,
+        delay: 2,
+    });
+    if (typed.code !== 0) throw new Error(`typed screenshot failed:\n${typed.output}`);
+    await cp(typedPath, path.join(outDir, "typed.png"));
+    shotTyped = path.join(outDir, "typed.png");
 
     // Warm-up creates the extension UUID binding so the options page can be loaded by its moz-extension URL.
     const warmUp = await runText(ladybird, {
@@ -57,8 +72,8 @@ try {
         profileDir: profile.dir,
         url: `moz-extension://${uuid}/options.html`,
         outPath: optionsPath,
-        width: 1000,
-        height: 900,
+        width: 900,
+        height: 760,
         delay: 1,
     });
     if (options.code !== 0) throw new Error(`options screenshot failed:\n${options.output}`);
@@ -71,4 +86,6 @@ try {
     await server.close();
 }
 
-console.log(`Screenshots written: ${path.relative(repoRoot, shotHints)}, ${path.relative(repoRoot, shotOptions)}`);
+console.log(
+    `Screenshots written: ${path.relative(repoRoot, shotHints)}, ${path.relative(repoRoot, shotTyped)}, ${path.relative(repoRoot, shotOptions)}`
+);

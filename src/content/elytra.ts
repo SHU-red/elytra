@@ -6,6 +6,8 @@ interface HintItem {
     el: HTMLElement;
     label: string;
     badge: HTMLSpanElement;
+    prefix: HTMLSpanElement;
+    rest: HTMLSpanElement;
     dead: boolean;
 }
 
@@ -123,6 +125,11 @@ function install(): void {
         return `${Math.round((position / max) * 100)}%`;
     }
 
+    function presetTitle(): string {
+        const next = keymap.id === "helix" ? KEYMAPS.vim : KEYMAPS.helix;
+        return `Keymap: ${keymap.title} — click to switch to ${next.title}`;
+    }
+
     function ensureStatusBar(): void {
         if (status) return;
         const rootElement = document.documentElement;
@@ -140,6 +147,18 @@ function install(): void {
         const preset = document.createElement("span");
         preset.className = "elytra-status-preset";
         preset.textContent = keymap.label;
+        preset.title = presetTitle();
+        preset.addEventListener("click", event => {
+            event.preventDefault();
+            event.stopPropagation();
+            const previous = keymap.id;
+            const next = previous === "helix" ? "vim" : "helix";
+            applyKeymap(next);
+            browser.storage.local.set({ keymap: next }).catch((error: unknown) => {
+                applyKeymap(previous);
+                console.error("elytra: could not save keymap", error);
+            });
+        });
         const separator = document.createElement("span");
         separator.className = "elytra-status-sep";
         separator.textContent = "│";
@@ -161,6 +180,7 @@ function install(): void {
         status.mode.textContent = MODE_LABELS[mode];
         status.mode.dataset.mode = mode;
         status.preset.textContent = keymap.label;
+        status.preset.title = presetTitle();
         const title = `${location.host}${location.pathname}`;
         if (title !== lastTitle) {
             lastTitle = title;
@@ -177,7 +197,7 @@ function install(): void {
                 const parts: string[] = [];
                 if (state.newTab) parts.push("new tab bg");
                 parts.push(`hints ${remaining}/${total}`);
-                if (state.buffer) parts.push(state.buffer);
+                if (state.buffer) parts.push(`typed ${state.buffer}`);
                 info = parts.join(" · ");
             } else {
                 info = scrollLabel();
@@ -203,6 +223,7 @@ function install(): void {
         keymap = KEYMAPS[normalizeKeymap(value)];
         if (status) {
             status.preset.textContent = keymap.label;
+            status.preset.title = presetTitle();
             refreshStatus();
         }
     }
@@ -269,7 +290,7 @@ function install(): void {
             const rect = item.el.getBoundingClientRect();
             item.dead = !item.el.isConnected || rect.width === 0 || rect.height === 0;
             if (item.dead) {
-                item.badge.style.display = "none";
+                item.badge.classList.add("elytra-hint--hidden");
                 continue;
             }
             const x = Math.min(Math.max(rect.left + 2, 0), maxX);
@@ -287,7 +308,10 @@ function install(): void {
         const buffer = state.buffer;
         for (const item of state.items) {
             const matches = !item.dead && (!buffer || item.label.startsWith(buffer));
-            item.badge.style.display = matches ? "" : "none";
+            item.badge.classList.toggle("elytra-hint--hidden", !matches);
+            item.badge.classList.toggle("elytra-hint--active", Boolean(buffer) && matches);
+            item.prefix.textContent = matches ? buffer : "";
+            item.rest.textContent = matches ? item.label.slice(buffer.length) : item.label;
         }
         refreshStatus();
     }
@@ -301,12 +325,18 @@ function install(): void {
         layer.id = "elytra-hint-layer";
         layer.setAttribute("aria-hidden", "true");
         const items: HintItem[] = limited.map((el, index) => {
-            const label = ALPHABET[Math.floor(index / ALPHABET.length)] + ALPHABET[index % ALPHABET.length];
+            // Spread first characters across the alphabet so the first keypress already filters (aa, ba, ca, ...).
+            const label = ALPHABET[index % ALPHABET.length] + ALPHABET[Math.floor(index / ALPHABET.length)];
             const badge = document.createElement("span");
             badge.className = "elytra-hint";
-            badge.textContent = label;
+            const prefix = document.createElement("span");
+            prefix.className = "elytra-hint-prefix";
+            const rest = document.createElement("span");
+            rest.className = "elytra-hint-rest";
+            rest.textContent = label;
+            badge.append(prefix, rest);
             layer.appendChild(badge);
-            return { el, label, badge, dead: false };
+            return { el, label, badge, prefix, rest, dead: false };
         });
         document.documentElement.appendChild(layer);
         hintState = { newTab, items, buffer: "", layer };

@@ -3,6 +3,7 @@
 Helix-inspired modal keyboard navigation for the [Ladybird browser](https://github.com/LadybirdBrowser/ladybird).
 
 ![Two-character link hints and the Helix-style status bar](docs/screenshots/hints.png)
+![First hint character typed: filtered and highlighted leftovers](docs/screenshots/typed.png)
 ![Keybind preset settings page](docs/screenshots/options.png)
 
 > [!NOTE]  
@@ -13,13 +14,13 @@ Helix-inspired modal keyboard navigation for the [Ladybird browser](https://gith
 
 *Vibe-coded with AI.*
 
-## Features (v0.1.0)
+## Features (v0.1.2)
 
-- **Two-character link hints** — `f` current tab, `F` background-tab mode, `gw` Helix alias. Labels in DOM order (`aa`, `ab`, …), prefix filters, `Backspace` steps back, `Esc` cancels, second character activates; up to 676 visible clickables.
+- **Two-character link hints** — `f` current tab, `F` background-tab mode, `gw` Helix alias. Labels spread across the alphabet in DOM order (`aa`, `ba`, `ca`, …) so the first keypress already filters; typing shows the typed prefix, highlights the leftover hints and hides the rest; `Backspace` steps back, `Esc` cancels, second character activates; up to 676 visible clickables. Dark-purple badges with light text, readable on any page.
 - **Focus first input** — `i` / `gi` focuses the first visible, enabled, text-like input (skips hidden/disabled/readonly/checkbox/etc.). Typing passes straight through; `Esc` blurs.
-- **Helix-style status bar** — one fixed bottom line: `NOR` / `INS` / `HINT` badge, preset, host/path, live context (scroll, focused field, hint counter/prefix, `new tab bg`).
-- **Keymap presets** — **Helix (default)** and **Vim (Neovim)** on the options page, stored in `storage.local.keymap`, applied to open pages immediately.
-- **Helix palette UI** — hints, status bar and options page use Helix's default theme palette.
+- **Helix-style status bar** — one fixed bottom line: dark-purple `NOR` / `INS` / `HINT` badge (lilac/mint/honey text), clickable preset label, host/path, live context (scroll, focused field, hint count + typed prefix, `new tab bg`). Click the `helix` / `vim` label to toggle presets.
+- **Keymap presets** — **Helix (default)** and **Vim (Neovim)** on the options page or via a status-bar click, stored in `storage.local.keymap`, applied to open pages immediately.
+- **Helix palette UI** — dark purple surfaces, light lilac/white text, honey/mint accents; no white text on bright backgrounds.
 
 ## Keybinds
 

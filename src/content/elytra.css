@@ -1,6 +1,8 @@
 /* Hint overlay + one-line status bar using Helix's default theme palette
    (palette from helix-editor/helix theme.toml: midnight #3b224c, revolver #281733, bossanova #452859,
-   lilac #dbbfef, lavender #a4a0e8, comet #5a5977, honey #efba5d, mint #9ff28f, silver #cccccc). */
+   lilac #dbbfef, lavender #a4a0e8, comet #5a5977, honey #efba5d, mint #9ff28f, silver #cccccc).
+   Readability rule: hints and mode badges use dark purple surfaces with light text; bright accents
+   (honey/lilac/mint) are used only for text, borders and glows — never as a background behind white text. */
 #elytra-status,
 #elytra-hint-layer {
     --hx-bg: #3b224c;
@@ -12,6 +14,7 @@
     --hx-honey: #efba5d;
     --hx-mint: #9ff28f;
     --hx-silver: #cccccc;
+    --hx-white: #ffffff;
     --hx-font: ui-monospace, "JetBrains Mono", "Fira Code", "SF Mono", Menlo, Consolas, monospace;
 }
 
@@ -20,17 +23,18 @@
     left: 0 !important;
     right: 0 !important;
     bottom: 0 !important;
-    height: 26px !important;
+    height: 34px !important;
     box-sizing: border-box !important;
     display: flex !important;
     align-items: center !important;
-    gap: 8px !important;
-    padding: 0 10px !important;
-    background: linear-gradient(90deg, var(--hx-bg-alt) 0%, #2f1b3f 55%, var(--hx-bg-alt) 100%) !important;
+    gap: 10px !important;
+    padding: 0 14px !important;
+    background: linear-gradient(90deg, #1d1129 0%, #2c183e 50%, #1d1129 100%) !important;
     color: var(--hx-fg) !important;
-    border-top: 1px solid var(--hx-bg-elev) !important;
-    font: 600 12px/1 var(--hx-font) !important;
-    letter-spacing: 0.02em !important;
+    border-top: 1px solid rgba(219, 191, 239, 0.28) !important;
+    box-shadow: 0 -10px 28px rgba(0, 0, 0, 0.45) !important;
+    font: 600 13px/1 var(--hx-font) !important;
+    letter-spacing: 0.015em !important;
     z-index: 2147483647 !important;
     pointer-events: none !important;
     user-select: none !important;
@@ -40,32 +44,59 @@
 .elytra-status-mode {
     display: inline-flex !important;
     align-items: center !important;
-    height: 16px !important;
-    padding: 0 7px !important;
-    border-radius: 4px !important;
-    font-size: 11px !important;
+    height: 22px !important;
+    padding: 0 10px !important;
+    border-radius: 6px !important;
+    font-size: 12px !important;
     font-weight: 800 !important;
-    letter-spacing: 0.08em !important;
-    background: var(--hx-lilac) !important;
-    color: var(--hx-bg-alt) !important;
+    letter-spacing: 0.09em !important;
+    background: var(--hx-bg-elev) !important;
+    color: var(--hx-lilac) !important;
+    border: 1px solid rgba(219, 191, 239, 0.32) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+    box-sizing: border-box !important;
 }
 
 .elytra-status-mode[data-mode="insert"] {
-    background: var(--hx-mint) !important;
+    color: var(--hx-mint) !important;
+    border-color: rgba(159, 242, 143, 0.44) !important;
 }
 
 .elytra-status-mode[data-mode="hint"] {
-    background: var(--hx-honey) !important;
+    color: var(--hx-honey) !important;
+    border-color: rgba(239, 186, 93, 0.52) !important;
 }
 
 .elytra-status-brand {
     color: var(--hx-lilac) !important;
     font-weight: 700 !important;
+    font-size: 14px !important;
+    letter-spacing: -0.01em !important;
 }
 
 .elytra-status-preset {
     color: var(--hx-honey) !important;
     font-weight: 700 !important;
+    pointer-events: auto !important;
+    cursor: pointer !important;
+    padding: 2px 8px !important;
+    margin: 0 -3px !important;
+    border-radius: 5px !important;
+    background: rgba(69, 40, 89, 0.55) !important;
+    border: 1px solid rgba(239, 186, 93, 0.38) !important;
+    transition: background 120ms ease, color 120ms ease, border-color 120ms ease !important;
+}
+
+.elytra-status-preset:hover {
+    background: var(--hx-bg-elev) !important;
+    color: var(--hx-white) !important;
+    border-color: rgba(239, 186, 93, 0.7) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .elytra-status-preset {
+        transition: none !important;
+    }
 }
 
 .elytra-status-sep {
@@ -76,7 +107,7 @@
     color: var(--hx-fg) !important;
     overflow: hidden !important;
     text-overflow: ellipsis !important;
-    max-width: 55vw !important;
+    max-width: 48vw !important;
 }
 
 .elytra-status-spacer {
@@ -100,15 +131,49 @@
     position: fixed !important;
     z-index: 2147483646 !important;
     pointer-events: none !important;
-    display: inline-block !important;
-    font: 800 11px/1.2 var(--hx-font) !important;
-    letter-spacing: 0.06em !important;
-    background: var(--hx-honey) !important;
-    color: var(--hx-bg-alt) !important;
+    display: inline-flex !important;
+    align-items: stretch !important;
+    overflow: hidden !important;
+    font: 800 12px/1.2 var(--hx-font) !important;
+    letter-spacing: 0.04em !important;
+    background: var(--hx-bg-elev) !important;
+    color: var(--hx-white) !important;
     border: 1px solid var(--hx-lilac) !important;
-    border-radius: 4px !important;
-    padding: 1px 4px !important;
-    box-shadow: 0 0 0 1px var(--hx-bg-alt), 0 2px 8px rgba(0, 0, 0, 0.45) !important;
+    border-radius: 6px !important;
+    padding: 0 !important;
+    box-shadow: 0 0 0 1px rgba(40, 23, 51, 0.95), 0 3px 10px rgba(0, 0, 0, 0.42) !important;
     visibility: visible !important;
     opacity: 1 !important;
+}
+
+.elytra-hint-prefix {
+    display: inline-block !important;
+    padding: 2px 5px 2px 7px !important;
+    background: var(--hx-bg-alt) !important;
+    color: var(--hx-fg) !important;
+    opacity: 0.9 !important;
+}
+
+.elytra-hint-prefix:empty {
+    display: none !important;
+}
+
+.elytra-hint-rest {
+    display: inline-block !important;
+    padding: 2px 7px 2px 5px !important;
+    background: var(--hx-bg-elev) !important;
+    color: var(--hx-white) !important;
+}
+
+.elytra-hint-prefix:empty + .elytra-hint-rest {
+    padding-left: 7px !important;
+}
+
+.elytra-hint.elytra-hint--hidden {
+    display: none !important;
+}
+
+.elytra-hint--active {
+    border-color: var(--hx-honey) !important;
+    box-shadow: 0 0 0 1px rgba(40, 23, 51, 0.95), 0 0 0 2px rgba(239, 186, 93, 0.55), 0 3px 12px rgba(0, 0, 0, 0.5) !important;
 }

@@ -60,6 +60,11 @@
 
         function runTests() {
             check("status preset is vim", statusPreset() === "vim", statusPreset());
+            const presetEl = document.querySelector("#elytra-status .elytra-status-preset");
+            presetEl?.click();
+            check("clicking status preset switches Vim to Helix", statusPreset() === "helix", statusPreset());
+            presetEl?.click();
+            check("clicking status preset switches Helix back to Vim", statusPreset() === "vim", statusPreset());
             press("g");
             press("e");
             check("ge is unbound in vim preset", scrollY === 0, `scrollY=${scrollY}`);
@@ -72,8 +77,8 @@
             press("w");
             check("gw is unbound in vim preset", badges() === 0, `badges=${badges()}`);
             press("f");
-            press("a");
             press("c");
+            press("a");
             check("f + two chars clicks button", btn3.textContent === "BUTTON CLICKED" && statusMode() === "NOR", `${btn3.textContent} | ${statusMode()}`);
             press("g");
             press("i");

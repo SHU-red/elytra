@@ -68,7 +68,7 @@
             return Array.from(document.querySelectorAll("#elytra-hint-layer .elytra-hint"));
         }
         function visibleBadges() {
-            return badges().filter(badge => badge.style.display !== "none");
+            return badges().filter(badge => getComputedStyle(badge).display !== "none");
         }
         function statusMode() {
             return document.querySelector("#elytra-status .elytra-status-mode")?.textContent ?? "";
@@ -83,6 +83,9 @@
             const el = document.activeElement;
             return el ? el.id || el.tagName : "none";
         }
+        function statusBadge() {
+            return document.querySelector("#elytra-status .elytra-status-mode");
+        }
 
         (() => {
             check("statusbar exists", Boolean(document.getElementById("elytra-status")));
@@ -90,28 +93,71 @@
             check("statusbar default keymap preset", statusPreset() === "helix", statusPreset());
             check("statusbar initial scroll", statusInfo() === "top", statusInfo());
 
+            const presetEl = document.querySelector("#elytra-status .elytra-status-preset");
+            check(
+                "status preset is clickable",
+                Boolean(presetEl) && getComputedStyle(presetEl).pointerEvents === "auto",
+                presetEl ? getComputedStyle(presetEl).pointerEvents : "missing"
+            );
+            presetEl?.click();
+            check("clicking status preset switches Helix to Vim", statusPreset() === "vim", statusPreset());
+            presetEl?.click();
+            check("clicking status preset switches Vim to Helix", statusPreset() === "helix", statusPreset());
+
             press("f");
             const labels = badges().map(badge => badge.textContent);
             check("f opens 30 hints", badges().length === 30, `badges=${badges().length}`);
             check(
-                "two-char labels in DOM order",
-                labels[0] === "aa" && labels[1] === "ab" && labels[2] === "ac" && labels[29] === "bd",
+                "two-char labels spread across first letters",
+                labels[0] === "aa" && labels[1] === "ba" && labels[2] === "ca" && labels[29] === "db",
                 `${labels.slice(0, 4).join(",")} ... ${labels[labels.length - 1]}`
             );
             check("hint mode status", statusMode() === "HINT" && statusInfo() === "hints 30/30", `${statusMode()} | ${statusInfo()}`);
             check("handled key not seen by page", pageKeydowns === 0, `pageKeydowns=${pageKeydowns}`);
 
+            const hintRest = badges()[0]?.querySelector(".elytra-hint-rest");
+            const hintStyle = hintRest ? getComputedStyle(hintRest) : null;
+            const modeStyle = getComputedStyle(statusBadge());
+            check(
+                "dark purple hint and status surfaces with light text",
+                hintStyle?.backgroundColor === "rgb(69, 40, 89)" &&
+                    hintStyle?.color === "rgb(255, 255, 255)" &&
+                    modeStyle.backgroundColor === "rgb(69, 40, 89)" &&
+                    modeStyle.color === "rgb(239, 186, 93)",
+                `hint ${hintStyle?.backgroundColor}/${hintStyle?.color} mode ${modeStyle.backgroundColor}/${modeStyle.color}`
+            );
+
             press("b");
-            check("prefix filters hints", visibleBadges().length === 4, `visible=${visibleBadges().length}`);
-            check("prefix shown in status", statusMode() === "HINT" && statusInfo() === "hints 4/30 · b", statusInfo());
+            const leftovers = visibleBadges();
+            check("first character filters hints", leftovers.length === 2, `visible=${leftovers.length}`);
+            check(
+                "leftover hints are highlighted",
+                leftovers.every(badge => badge.classList.contains("elytra-hint--active")),
+                `active=${leftovers.filter(badge => badge.classList.contains("elytra-hint--active")).length}`
+            );
+            const prefixes = leftovers.map(badge => badge.querySelector(".elytra-hint-prefix")?.textContent ?? "");
+            const rests = leftovers.map(badge => badge.querySelector(".elytra-hint-rest")?.textContent ?? "");
+            check(
+                "typed prefix shown on leftovers",
+                prefixes.join(",") === "b,b" && rests.join(",") === "a,b",
+                `prefix=${prefixes.join(",")} rest=${rests.join(",")}`
+            );
+            check("typed prefix shown in status", statusMode() === "HINT" && statusInfo() === "hints 2/30 · typed b", statusInfo());
             press("Backspace");
-            check("backspace restores hints", visibleBadges().length === 30, `visible=${visibleBadges().length}`);
+            const restored = visibleBadges();
+            check(
+                "backspace restores hints",
+                restored.length === 30 &&
+                    restored.every(badge => !badge.classList.contains("elytra-hint--active")) &&
+                    restored[0]?.querySelector(".elytra-hint-prefix")?.textContent === "",
+                `visible=${restored.length}`
+            );
             press("Escape");
             check("escape closes hints", badges().length === 0 && statusMode() === "NOR", `${badges().length} | ${statusMode()}`);
 
             press("f");
-            press("a");
             press("c");
+            press("a");
             check("two-char hint clicks button", btn3.textContent === "BUTTON CLICKED", btn3.textContent);
             check("hint mode exits after activation", badges().length === 0 && statusMode() === "NOR", `${badges().length} | ${statusMode()}`);
 
