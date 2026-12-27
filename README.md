@@ -14,7 +14,7 @@ Helix-inspired modal keyboard navigation for the [Ladybird browser](https://gith
 
 *Vibe-coded with AI.*
 
-## Features (v0.4.0)
+## Features (v0.4.1)
 
 - **Two-character link hints** — `f` current tab, `F` background-tab mode, `gw` Helix alias. Labels spread across the alphabet (`aa`, `ba`, `ca`, …) so the first key filters; typed prefix, leftover highlights and hidden non-matches; `Backspace` steps back, `Esc` cancels, second char activates; up to 676 visible clickables. Dark-purple badges with light text.
 - **Focus first input** — `i` / `gi` focuses the first visible, enabled, text-like input (skips hidden/disabled/readonly/checkbox/etc.). Typing passes through; `Esc` blurs.
@@ -87,7 +87,7 @@ The test harness is **headless and desktop-safe**: it strips `DISPLAY`/`WAYLAND_
 ## Limits / roadmap
 
 - Content scripts don't run on `about:newtab`; browser chrome only gets single modifier chords via extension `commands`. New-tab override and `commands` chords are planned.
-- Find highlights visible DOM text only (not input/textarea values) via CSS `::highlight()` ranges; it skips hidden/zero-size text, never mutates page text/layout, and caps at 1000 matches. The right-edge rail is a visual distribution map (not clickable). Active focus frame stays visible while typing; crosshair rays appear only after locking, and both stay hidden when the match is offscreen. On documents with more than 1500 elements, typing is debounced by 70 ms; `Enter` flushes the pending query. `Enter` in the bar locks the search without activating links; `n` / `N` move while locked, and a second `Enter` activates the active match when it is inside a link (`a[href]` / `role="link"`). `Esc` cancels editing and restores the previous locked search; `Esc` while locked clears. Focus leaving the bar cancels editing.
+- Find highlights visible DOM text only (not input/textarea values) via CSS `::highlight()` ranges; it skips hidden/zero-size text, never mutates page text/layout, and caps at 1000 matches. The right-edge rail is mapped through the primary scroll container (including inner overflow panels) and is a visual distribution map (not clickable). Active focus frame stays visible while typing; crosshair rays appear only after locking, and both stay hidden when the match is offscreen. On documents with more than 1500 elements, typing is debounced by 70 ms; `Enter` flushes the pending query. `Enter` in the bar locks the search without activating links; `n` / `N` move while locked, and a second `Enter` activates the active match when it is inside a link (`a[href]` / `role="link"`). `Esc` cancels editing and restores the previous locked search; `Esc` while locked clears. Focus leaving the bar cancels editing.
 - Ignore patterns match hostname + pathname (no scheme/query/hash); `*` is the only wildcard. Port is ignored unless the pattern includes `:port`.
 - Scrolling chooses the root or the largest visible inner overflow container under the viewport center; pages that scroll via JavaScript transforms or nested shadow DOM scrollers may still need explicit handling.
 - Cross-origin iframe hint relay, shadow DOM traversal, in-page omnibar (`o`/`O`), full tab/zoom keys are next slices (see [AGENTS.md](AGENTS.md)).

@@ -785,19 +785,37 @@ function install(): void {
 
     function updateFindIndex(state: FindState): void {
         const matches = state.matches;
-        const docHeight = document.documentElement.scrollHeight;
-        if (matches.length === 0 || docHeight <= innerHeight + 1) {
+        const root = document.scrollingElement ?? document.documentElement;
+        const target = scrollTarget("y");
+        const isRoot = target === root;
+        const scrollHeight = isRoot ? root.scrollHeight : target.scrollHeight;
+        const clientHeight = isRoot ? innerHeight : target.clientHeight;
+        if (matches.length === 0 || scrollHeight <= clientHeight + 1) {
             state.index.classList.add("elytra-find-index--hidden");
             state.index.replaceChildren();
             state.ticks = [];
             return;
         }
         state.index.classList.remove("elytra-find-index--hidden");
-        const scrollTop = window.scrollY;
+        const targetRect = isRoot ? { top: 0, bottom: innerHeight } : target.getBoundingClientRect();
+        const railRect = state.index.getBoundingClientRect();
+        const railTop = railRect.top;
+        const railHeight = Math.max(1, railRect.height);
+        const railBottom = railTop + railHeight;
+        const visibleTop = isRoot ? railTop : Math.max(railTop, Math.min(railBottom, targetRect.top));
+        const visibleBottom = isRoot
+            ? railBottom
+            : Math.max(visibleTop, Math.min(railBottom, targetRect.bottom));
+        const visibleSpan = Math.max(0, visibleBottom - visibleTop);
+        const contentTop = isRoot ? 0 : targetRect.top + target.clientTop;
+        const scrollTop = isRoot ? window.scrollY : target.scrollTop;
         const positions = new Array<number>(matches.length);
         for (let i = 0; i < matches.length; i++) {
             const rect = matches[i].range.getBoundingClientRect();
-            positions[i] = Math.min(100, Math.max(0, ((rect.top + scrollTop) / docHeight) * 100));
+            const contentY = rect.top - contentTop + scrollTop;
+            const fraction = Math.min(1, Math.max(0, contentY / scrollHeight));
+            const railY = visibleTop + fraction * visibleSpan;
+            positions[i] = Math.min(100, Math.max(0, ((railY - railTop) / railHeight) * 100));
         }
         while (state.ticks.length < matches.length) {
             const tick = document.createElement("span");
