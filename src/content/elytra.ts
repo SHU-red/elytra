@@ -60,6 +60,13 @@ interface SelectionState {
     link: HTMLElement | null;
 }
 
+interface SelectionPreview {
+    blocks: HTMLElement[];
+    index: number;
+    outline: HTMLDivElement;
+    chip: HTMLSpanElement;
+}
+
 interface CommandCompletionState {
     start: number;
     end: number;
@@ -142,7 +149,7 @@ const BLOCK_SELECTOR =
 const SEMANTIC_CONTAINER_SELECTOR =
     "article, section, main, [role='article'], [role='region'], [role='main']";
 const CHROME_SELECTOR =
-    "nav, header, footer, aside, [role='navigation'], [role='banner'], [role='contentinfo'], [role='complementary'], #elytra-status, #elytra-hint-layer, #elytra-find, #elytra-command, #elytra-help, #elytra-info, #elytra-pending, #elytra-completion";
+    "nav, header, footer, aside, [role='navigation'], [role='banner'], [role='contentinfo'], [role='complementary'], #elytra-status, #elytra-hint-layer, #elytra-find, #elytra-command, #elytra-help, #elytra-info, #elytra-pending, #elytra-completion, #elytra-select-preview";
 const SELECTION_HIGHLIGHT = "elytra-selection";
 const FIND_EXCLUDED_SELECTOR =
     "script, style, noscript, textarea, input, select, option, svg, [contenteditable]:not([contenteditable='false'])";
@@ -200,6 +207,9 @@ function install(): void {
     let prefix: PrefixKey | null = null;
     let hintState: HintState | null = null;
     let selectState: SelectionState | null = null;
+    let selectionEnds: { anchor: number; focus: number } | null = null;
+    let selectionPreview: SelectionPreview | null = null;
+    let lastPointer: { x: number; y: number } | null = null;
     let commandPrompt: CommandPrompt | null = null;
     let helpOverlay: HelpOverlay | null = null;
     let findState: FindState | null = null;
@@ -415,6 +425,7 @@ function install(): void {
 
     function clearSelectionState(removeNative = true): void {
         selectState = null;
+        selectionEnds = null;
         try {
             CSS.highlights?.delete(SELECTION_HIGHLIGHT);
         } catch {}
@@ -463,6 +474,7 @@ function install(): void {
             clearPrefix();
             if (hintState) removeHints();
             if (findState) removeFind();
+            clearSelectionPreview();
             clearSelectionState();
             closeCommandPrompt();
             closeHelp();
@@ -475,6 +487,7 @@ function install(): void {
         if (commandPrompt) return "command";
         if (hintState) return "hint";
         if (selectState) return "select";
+        if (selectionPreview) return "select";
         if (findState && (findState.open || document.activeElement === findState.input)) return "find";
         if (isEditable(deepActiveElement())) return "insert";
         if (findState && findState.matches.length > 0) return "find";
@@ -709,6 +722,7 @@ function install(): void {
         clearPrefix();
         if (hintState) removeHints();
         if (findState) removeFind();
+        clearSelectionPreview();
         clearSelectionState();
         closeCommandPrompt();
         closeHelp();
@@ -720,6 +734,7 @@ function install(): void {
         clearPrefix();
         if (hintState) removeHints();
         if (findState) removeFind();
+        clearSelectionPreview();
         clearSelectionState();
         closeCommandPrompt();
         closeHelp();
@@ -934,7 +949,10 @@ function install(): void {
             }
         } else if (mode === "select" && selectState) {
             const rangeLabel = selectState.ranges.length > 1 ? `${selectState.ranges.length} ranges · ` : "";
-            info = `selected ${rangeLabel}${selectState.text.length} chars · y copy${selectState.link ? " · Enter open" : ""}`;
+            info = `selected ${rangeLabel}${selectState.text.length} chars · h/l/j/k adjust · y copy${selectState.link ? " · Enter open" : ""}`;
+        } else if (mode === "select" && selectionPreview) {
+            const snippet = (previewTarget()?.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 34);
+            info = `pick block ${selectionPreview.index + 1}/${selectionPreview.blocks.length}${snippet ? ` · ${snippet}` : ""} · Enter select · j/k move`;
         } else if (mode === "command" && commandPrompt) {
             info =
                 commandPrompt.kind === "regex"
@@ -1213,6 +1231,7 @@ function install(): void {
             text: range.toString(),
             link: link ?? linkForRange(range),
         }));
+        selectionEnds = null;
         const primary = entries[0];
         selectState = {
             ranges: entries,
@@ -1239,12 +1258,101 @@ function install(): void {
 
     function selectBlock(el: HTMLElement): void {
         clearFlashNote();
+        clearSelectionPreview();
         const range = document.createRange();
         range.selectNodeContents(el);
         setSelectionRanges([range], el, selectionLink(el));
     }
 
+    function clearSelectionPreview(): void {
+        const preview = selectionPreview;
+        if (!preview) return;
+        selectionPreview = null;
+        preview.outline.remove();
+    }
+
+    function previewTarget(): HTMLElement | null {
+        const preview = selectionPreview;
+        return preview ? (preview.blocks[preview.index] ?? null) : null;
+    }
+
+    function blockIndexAtPoint(x: number, y: number, blocks: HTMLElement[]): number {
+        if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return -1;
+        if (deepElementFromPoint(x, y)?.closest(CHROME_SELECTOR)) return -1;
+        return blocks.findIndex(block => {
+            const rect = block.getBoundingClientRect();
+            return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+        });
+    }
+
+    function positionSelectionPreview(): void {
+        const preview = selectionPreview;
+        if (!preview) return;
+        let target = preview.blocks[preview.index] ?? null;
+        if (!target || !target.isConnected || !intersectsViewport(target.getBoundingClientRect())) {
+            const next = preview.blocks.findIndex(
+                block => block.isConnected && intersectsViewport(block.getBoundingClientRect())
+            );
+            if (next < 0) {
+                clearSelectionPreview();
+                return;
+            }
+            preview.index = next;
+            target = preview.blocks[next];
+        }
+        const rect = target.getBoundingClientRect();
+        preview.outline.style.setProperty("top", `${Math.max(0, rect.top - 3)}px`, "important");
+        preview.outline.style.setProperty("left", `${Math.max(0, rect.left - 3)}px`, "important");
+        preview.outline.style.setProperty("width", `${Math.max(2, rect.width + 6)}px`, "important");
+        preview.outline.style.setProperty("height", `${Math.max(2, rect.height + 6)}px`, "important");
+        preview.chip.textContent = "Enter select · j/k move · Esc";
+    }
+
+    function moveSelectionPreview(delta: number): void {
+        const preview = selectionPreview;
+        if (!preview || preview.blocks.length === 0) return;
+        preview.index = (preview.index + delta + preview.blocks.length) % preview.blocks.length;
+        positionSelectionPreview();
+        refreshStatus();
+    }
+
+    function startSelectionPreview(): void {
+        clearFlashNote();
+        clearPrefix();
+        if (hintState) removeHints();
+        if (findState) removeFind();
+        closeCommandPrompt();
+        closeHelp();
+        clearSelectionPreview();
+        const blocks = collectSelectableBlocks();
+        if (blocks.length === 0) {
+            flashStatusNote("no selectable block");
+            return;
+        }
+        let index = lastPointer ? blockIndexAtPoint(lastPointer.x, lastPointer.y, blocks) : -1;
+        if (index < 0) {
+            const centerY = innerHeight / 2;
+            index = blocks.findIndex(el => {
+                const rect = el.getBoundingClientRect();
+                return rect.top <= centerY && rect.bottom >= centerY;
+            });
+        }
+        if (index < 0) index = blocks.findIndex(el => el.getBoundingClientRect().top >= 0);
+        if (index < 0) index = 0;
+        const outline = document.createElement("div");
+        outline.id = "elytra-select-preview";
+        outline.setAttribute("aria-hidden", "true");
+        const chip = document.createElement("span");
+        chip.className = "elytra-select-chip";
+        outline.appendChild(chip);
+        document.documentElement.appendChild(outline);
+        selectionPreview = { blocks, index, outline, chip };
+        positionSelectionPreview();
+        refreshStatus();
+    }
+
     function selectWholePage(): void {
+        clearSelectionPreview();
         const root = selectableRoot();
         const range = document.createRange();
         range.selectNodeContents(root);
@@ -1262,24 +1370,14 @@ function install(): void {
         closeHelp();
         const selection = window.getSelection();
         if (selection && selection.rangeCount > 0 && !selection.isCollapsed) {
+            clearSelectionPreview();
+            clearSelectionState(false);
             const range = selection.getRangeAt(0).cloneRange();
             setSelectionRanges([range], elementForRange(range));
             return;
         }
-        const blocks = collectSelectableBlocks();
-        const centerY = innerHeight / 2;
-        const target =
-            blocks.find(el => {
-                const rect = el.getBoundingClientRect();
-                return rect.top <= centerY && rect.bottom >= centerY;
-            }) ??
-            blocks.find(el => el.getBoundingClientRect().top >= 0) ??
-            blocks[0];
-        if (!target) {
-            flashStatusNote("no selectable block");
-            return;
-        }
-        selectBlock(target);
+        clearSelectionState();
+        startSelectionPreview();
     }
 
     function shrinkSelection(): void {
@@ -1363,6 +1461,219 @@ function install(): void {
         range.setStart(startPart.node, startPart.start + (from - startPart.offset));
         range.setEnd(endPart.node, endPart.start + (to - endPart.offset));
         return range;
+    }
+
+    interface SelectionTextPart {
+        node: Text;
+        offset: number;
+        length: number;
+    }
+
+    function selectionTextParts(root: HTMLElement): { parts: SelectionTextPart[]; total: number } {
+        const parts: SelectionTextPart[] = [];
+        let total = 0;
+        const hiddenCache = new WeakMap<Element, boolean>();
+        for (const scope of collectRoots()) {
+            const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
+            let current = walker.nextNode() as Text | null;
+            while (current) {
+                const node = current;
+                current = walker.nextNode() as Text | null;
+                const parent = node.parentElement;
+                if (!parent || !withinRoot(parent, root)) continue;
+                if (parent.closest(CHROME_SELECTOR) || parent.closest(FIND_EXCLUDED_SELECTOR)) continue;
+                if (!isTextNodeVisible(node, hiddenCache)) continue;
+                const length = (node.nodeValue ?? "").length;
+                if (length === 0) continue;
+                parts.push({ node, offset: total, length });
+                total += length;
+            }
+        }
+        return { parts, total };
+    }
+
+    function rangeOffsetsInParts(
+        range: Range,
+        parts: SelectionTextPart[]
+    ): { start: number; end: number } | null {
+        let start = -1;
+        let end = -1;
+        for (const part of parts) {
+            let intersects = false;
+            try {
+                intersects = range.intersectsNode(part.node);
+            } catch {}
+            if (!intersects) continue;
+            const from = part.node === range.startContainer ? Math.max(0, Math.min(range.startOffset, part.length)) : 0;
+            const to =
+                part.node === range.endContainer ? Math.max(0, Math.min(range.endOffset, part.length)) : part.length;
+            if (to <= from) continue;
+            if (start < 0) start = part.offset + from;
+            end = part.offset + to;
+        }
+        return start >= 0 && end > start ? { start, end } : null;
+    }
+
+    function rangeFromLinear(
+        parts: SelectionTextPart[],
+        total: number,
+        from: number,
+        to: number
+    ): Range | null {
+        const start = Math.max(0, Math.min(Math.min(from, to), total));
+        const end = Math.max(0, Math.min(Math.max(from, to), total));
+        if (start >= end) return null;
+        const startPart = parts.find(part => start >= part.offset && start < part.offset + part.length);
+        let endPart: SelectionTextPart | null = null;
+        for (const part of parts) {
+            if (end > part.offset && end <= part.offset + part.length) {
+                endPart = part;
+                break;
+            }
+        }
+        if (!startPart || !endPart) return null;
+        const range = document.createRange();
+        range.setStart(startPart.node, start - startPart.offset);
+        range.setEnd(endPart.node, end - endPart.offset);
+        return range;
+    }
+
+    function caretRectAt(parts: SelectionTextPart[], total: number, offset: number): DOMRect | null {
+        if (total === 0) return null;
+        const index = Math.max(0, Math.min(offset, total));
+        const start = index > 0 ? index - 1 : 0;
+        const end = index > 0 ? index : Math.min(1, total);
+        const range = rangeFromLinear(parts, total, start, end);
+        if (!range) return null;
+        const rect = range.getBoundingClientRect();
+        return rect.width > 0 || rect.height > 0 ? rect : null;
+    }
+
+    function visualLineOffset(
+        parts: SelectionTextPart[],
+        total: number,
+        offset: number,
+        direction: 1 | -1
+    ): number | null {
+        const doc = document as Document & {
+            caretPositionFromPoint?: (
+                x: number,
+                y: number
+            ) => { offsetNode?: Node | null; offset?: number } | null;
+        };
+        if (typeof doc.caretPositionFromPoint !== "function") return null;
+        const rect = caretRectAt(parts, total, offset);
+        if (!rect) return null;
+        const currentTop = rect.top;
+        const currentX = offset > 0 ? rect.right - 1 : rect.left + 1;
+        const fragments: Array<{ left: number; right: number; top: number; bottom: number }> = [];
+        for (const part of parts) {
+            const range = document.createRange();
+            range.selectNodeContents(part.node);
+            for (const lineRect of range.getClientRects()) {
+                if (lineRect.width < 1 || lineRect.height < 1) continue;
+                fragments.push({
+                    left: lineRect.left,
+                    right: lineRect.right,
+                    top: lineRect.top,
+                    bottom: lineRect.bottom,
+                });
+            }
+        }
+        const lineTolerance = Math.max(2, rect.height * 0.5);
+        let best: { left: number; right: number; top: number; bottom: number } | null = null;
+        let bestVertical = Infinity;
+        let bestHorizontal = Infinity;
+        for (const fragment of fragments) {
+            const delta = direction > 0 ? fragment.top - currentTop : currentTop - fragment.top;
+            if (delta <= lineTolerance) continue;
+            const x = Math.max(fragment.left + 1, Math.min(currentX, fragment.right - 1));
+            const horizontal = Math.abs(x - currentX);
+            if (delta < bestVertical - 2) {
+                best = fragment;
+                bestVertical = delta;
+                bestHorizontal = horizontal;
+            } else if (Math.abs(delta - bestVertical) <= 2 && horizontal < bestHorizontal) {
+                best = fragment;
+                bestVertical = Math.min(bestVertical, delta);
+                bestHorizontal = horizontal;
+            }
+        }
+        if (!best) return null;
+        const centerY = (best.top + best.bottom) / 2;
+        const candidates = [
+            Math.max(best.left + 1, Math.min(currentX, best.right - 1)),
+            best.left + 1,
+            best.right - 1,
+            (best.left + best.right) / 2,
+        ];
+        for (const x of candidates) {
+            const position = doc.caretPositionFromPoint(x, centerY);
+            if (!position?.offsetNode || position.offsetNode.nodeType !== Node.TEXT_NODE) continue;
+            const node = position.offsetNode as Text;
+            const part = parts.find(item => item.node === node);
+            if (!part) continue;
+            const local = Math.max(0, Math.min(position.offset ?? 0, part.length));
+            return part.offset + local;
+        }
+        return null;
+    }
+
+    function selectionEditingState(): {
+        current: SelectionState;
+        parts: SelectionTextPart[];
+        total: number;
+        anchor: number;
+        focus: number;
+    } | null {
+        const current = selectState;
+        if (!current) return null;
+        const candidate = selectableRoot();
+        const root = withinRoot(current.el, candidate) ? candidate : (document.body ?? document.documentElement);
+        const { parts, total } = selectionTextParts(root);
+        if (total === 0) return null;
+        if (!selectionEnds) {
+            const offsets = rangeOffsetsInParts(current.range, parts);
+            if (!offsets) return null;
+            selectionEnds = { anchor: offsets.start, focus: offsets.end };
+        }
+        const ends = selectionEnds;
+        const anchor = Math.max(0, Math.min(ends.anchor, total));
+        const focus = Math.max(0, Math.min(ends.focus, total));
+        return { current, parts, total, anchor, focus };
+    }
+
+    function moveSelectionEnd(direction: "left" | "right" | "up" | "down"): void {
+        const state = selectionEditingState();
+        if (!state) return;
+        let focus = state.focus;
+        if (direction === "left") focus = Math.max(0, focus - 1);
+        else if (direction === "right") focus = Math.min(state.total, focus + 1);
+        else {
+            const moved = visualLineOffset(state.parts, state.total, focus, direction === "down" ? 1 : -1);
+            if (moved === null) {
+                flashStatusNote(direction === "down" ? "no line below" : "no line above");
+                return;
+            }
+            focus = moved;
+        }
+        if (focus === state.focus) return;
+        if (focus === state.anchor) {
+            clearSelectionState();
+            refreshStatus();
+            return;
+        }
+        const range = rangeFromLinear(state.parts, state.total, state.anchor, focus);
+        if (!range) return;
+        const caret = caretRectAt(state.parts, state.total, focus);
+        const anchor = state.anchor;
+        setSelectionRanges([range], elementForRange(range));
+        selectionEnds = { anchor, focus };
+        if (caret) {
+            if (caret.bottom > innerHeight - 40) scrollByOffset(0, caret.bottom - (innerHeight - 40));
+            else if (caret.top < 0) scrollByOffset(0, caret.top - 20);
+        }
+        refreshStatus();
     }
 
     function applySelectionRegex(pattern: string, mode: "select" | "split"): void {
@@ -1478,6 +1789,7 @@ function install(): void {
     function enterHints(action: HintAction): boolean {
         clearFlashNote();
         exitHints();
+        clearSelectionPreview();
         clearSelectionState();
         const targets =
             action === "select"
@@ -2339,6 +2651,7 @@ function install(): void {
         if (hintState) removeHints();
         if (findState) removeFind();
         closeHelp();
+        clearSelectionPreview();
         if (kind !== "regex") clearSelectionState();
         closeCommandPrompt();
         const bar = document.createElement("div");
@@ -2563,6 +2876,7 @@ function install(): void {
         if (hintState) removeHints();
         if (findState) removeFind();
         closeCommandPrompt();
+        clearSelectionPreview();
         clearSelectionState();
         closeHelp();
         const root = document.createElement("div");
@@ -2573,7 +2887,7 @@ function install(): void {
         heading.textContent = "elytra keybinds";
         root.appendChild(heading);
         const rows: Array<[string, string]> = [
-            ["selection", "v select mode · V block hints · % whole page · s regex select · S split · o / i expand / shrink · y copy · Y copy link · Enter open · * search"],
+            ["selection", "v preview pick · Enter select · V block hints · h/l/j/k adjust · % whole page · s regex select · S split · o / i expand / shrink · y copy · Y copy link · Enter open · * search"],
             ["command", "o URL · O new tab · : command · Tab / Shift-Tab completion menu · :help · gu / gU up / root · gh home"],
             ["key info", "g / y / m / ' / z opens key popup and pending-key strip · Esc cancel"],
             ["yank", "yy url · yt title · ym markdown · ys selection · yf link · yF markdown link"],
@@ -2689,6 +3003,45 @@ function install(): void {
         // Ladybird may report a shifted letter as its lowercase key with shiftKey set, so normalize both forms.
         const key = event.shiftKey && event.key.length === 1 ? event.key.toUpperCase() : event.key;
 
+        if (selectionPreview && !event.ctrlKey && !event.altKey && !event.metaKey) {
+            if (key === "Escape" || key === "v") {
+                consume(event);
+                clearSelectionPreview();
+                refreshStatus();
+                return;
+            }
+            if (key === "Enter") {
+                consume(event);
+                const target = previewTarget();
+                clearSelectionPreview();
+                if (target) selectBlock(target);
+                refreshStatus();
+                return;
+            }
+            if (key === "j" || key === "ArrowDown") {
+                consume(event);
+                moveSelectionPreview(1);
+                return;
+            }
+            if (key === "k" || key === "ArrowUp") {
+                consume(event);
+                moveSelectionPreview(-1);
+                return;
+            }
+            if (key === "%") {
+                consume(event);
+                selectWholePage();
+                return;
+            }
+            if (key === "V") {
+                consume(event);
+                clearSelectionPreview();
+                enterHints("select");
+                return;
+            }
+            clearSelectionPreview();
+        }
+
         if (selectState && !event.ctrlKey && !event.altKey && !event.metaKey) {
             if (key === "Escape") {
                 consume(event);
@@ -2732,6 +3085,26 @@ function install(): void {
                 consume(event);
                 clearSelectionState();
                 refreshStatus();
+                return;
+            }
+            if (key === "h" || key === "ArrowLeft") {
+                consume(event);
+                moveSelectionEnd("left");
+                return;
+            }
+            if (key === "l" || key === "ArrowRight") {
+                consume(event);
+                moveSelectionEnd("right");
+                return;
+            }
+            if (key === "j" || key === "ArrowDown") {
+                consume(event);
+                moveSelectionEnd("down");
+                return;
+            }
+            if (key === "k" || key === "ArrowUp") {
+                consume(event);
+                moveSelectionEnd("up");
                 return;
             }
             if (key === "%") {
@@ -3067,6 +3440,7 @@ function install(): void {
     window.addEventListener(
         "scroll",
         () => {
+            if (selectionPreview) positionSelectionPreview();
             if (findState && !findFocusFrame) {
                 findFocusFrame = requestAnimationFrame(() => {
                     findFocusFrame = 0;
@@ -3079,11 +3453,26 @@ function install(): void {
     );
     window.addEventListener("resize", refreshStatusSoon);
     window.addEventListener("resize", () => {
+        if (selectionPreview) positionSelectionPreview();
         if (findState) {
             updateFindIndex(findState);
             updateFindFocus(findState);
         }
     });
+    window.addEventListener(
+        "mousemove",
+        event => {
+            lastPointer = { x: event.clientX, y: event.clientY };
+            if (!selectionPreview) return;
+            const index = blockIndexAtPoint(event.clientX, event.clientY, selectionPreview.blocks);
+            if (index >= 0 && index !== selectionPreview.index) {
+                selectionPreview.index = index;
+                positionSelectionPreview();
+                refreshStatus();
+            }
+        },
+        true
+    );
     window.addEventListener("popstate", refreshStatusSoon);
     window.addEventListener("hashchange", refreshStatusSoon);
     document.addEventListener("selectionchange", () => {
@@ -3111,6 +3500,7 @@ function install(): void {
         if (hintState) removeHints();
         if (findState && findState.open) cancelFindEdit();
         if (commandPrompt) closeCommandPrompt();
+        clearSelectionPreview();
         refreshStatus();
     });
     ensureStatusBar();

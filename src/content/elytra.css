@@ -14,7 +14,8 @@
 #elytra-find-link-badge,
 #elytra-info,
 #elytra-pending,
-#elytra-completion {
+#elytra-completion,
+#elytra-select-preview {
     --hx-bg: #3b224c;
     --hx-bg-alt: #281733;
     --hx-bg-elev: #452859;
@@ -406,6 +407,33 @@
 ::highlight(elytra-selection) {
     background-color: #efba5d;
     color: #2a1704;
+}
+
+#elytra-select-preview {
+    position: fixed !important;
+    z-index: 2147483646 !important;
+    border: 2px dashed var(--hx-honey) !important;
+    border-radius: 6px !important;
+    background: rgba(239, 186, 93, 0.09) !important;
+    box-shadow: 0 0 0 1px rgba(29, 17, 41, 0.7), 0 0 16px rgba(239, 186, 93, 0.45) !important;
+    pointer-events: none !important;
+    box-sizing: border-box !important;
+}
+
+#elytra-select-preview .elytra-select-chip {
+    position: absolute !important;
+    left: -2px !important;
+    bottom: calc(100% + 5px) !important;
+    display: inline-block !important;
+    padding: 3px 8px !important;
+    border: 1px solid var(--hx-honey) !important;
+    border-radius: 5px !important;
+    background: var(--hx-bg-alt) !important;
+    color: var(--hx-lilac) !important;
+    font: 800 11px/1.2 var(--hx-font) !important;
+    letter-spacing: 0.03em !important;
+    white-space: nowrap !important;
+    box-shadow: 0 0 0 1px rgba(40, 23, 51, 0.95), 0 3px 10px rgba(0, 0, 0, 0.42) !important;
 }
 
 #elytra-status.is-pending {

@@ -174,13 +174,76 @@
             press("Escape");
             check("escape cancels V block hints", badges().length === 0 && statusMode() === "NOR", statusMode());
 
-            // Helix-style selection mode on lowercase v.
+            // Selection Spotlight: v previews a block before selecting it.
             press("v");
+            const previewEl = document.getElementById("elytra-select-preview");
+            const previewRect = previewEl?.getBoundingClientRect();
+            check(
+                "v opens a block selection preview without selecting",
+                shown(previewEl) &&
+                    statusMode() === "SEL" &&
+                    (window.getSelection()?.toString() ?? "") === "" &&
+                    statusInfo().includes("pick block") &&
+                    (previewEl?.textContent ?? "").includes("Enter select"),
+                `shown=${shown(previewEl)} mode=${statusMode()} selection=${JSON.stringify(window.getSelection()?.toString() ?? "")} info=${statusInfo()}`
+            );
+            press("j");
+            const movedRect = document.getElementById("elytra-select-preview")?.getBoundingClientRect();
+            check(
+                "j moves the selection preview target",
+                Boolean(movedRect) &&
+                    Boolean(previewRect) &&
+                    Math.abs((movedRect?.top ?? 0) - (previewRect?.top ?? 0)) > 0.5,
+                `before=${previewRect?.top} after=${movedRect?.top}`
+            );
+            press("k");
+            press("Escape");
+            check(
+                "escape cancels selection preview",
+                !document.getElementById("elytra-select-preview") &&
+                    statusMode() === "NOR" &&
+                    (window.getSelection()?.toString() ?? "") === "",
+                `mode=${statusMode()} selection=${JSON.stringify(window.getSelection()?.toString() ?? "")}`
+            );
+            press("v");
+            press("Enter");
             const initialSelection = window.getSelection()?.toString() ?? "";
             check(
-                "v enters selection mode with a starting block",
-                statusMode() === "SEL" && initialSelection.length > 0 && !shown(infoPanel()),
+                "Enter commits selection preview into selection mode",
+                statusMode() === "SEL" &&
+                    initialSelection.length > 0 &&
+                    !document.getElementById("elytra-select-preview") &&
+                    !shown(infoPanel()),
                 `mode=${statusMode()} selection=${JSON.stringify(initialSelection)}`
+            );
+            const baseLength = initialSelection.length;
+            press("h");
+            const shrunkChar = window.getSelection()?.toString() ?? "";
+            check(
+                "h shrinks selection by one character without exiting selection mode",
+                statusMode() === "SEL" && shrunkChar.length === baseLength - 1,
+                `mode=${statusMode()} before=${baseLength} after=${shrunkChar.length}`
+            );
+            press("l");
+            const restoredChar = window.getSelection()?.toString() ?? "";
+            check(
+                "l extends selection by one character",
+                statusMode() === "SEL" && restoredChar === initialSelection,
+                `mode=${statusMode()} restored=${restoredChar.length} base=${baseLength}`
+            );
+            press("j");
+            const lineDown = window.getSelection()?.toString() ?? "";
+            check(
+                "j extends selection by a visual line",
+                statusMode() === "SEL" && lineDown.length > baseLength,
+                `mode=${statusMode()} base=${baseLength} down=${lineDown.length}`
+            );
+            press("k");
+            const lineUp = window.getSelection()?.toString() ?? "";
+            check(
+                "k shrinks selection by a visual line",
+                statusMode() === "SEL" && lineUp.length < lineDown.length && lineUp.length >= baseLength - 1,
+                `mode=${statusMode()} down=${lineDown.length} up=${lineUp.length}`
             );
             press("%");
             const wholePage = window.getSelection()?.toString() ?? "";
