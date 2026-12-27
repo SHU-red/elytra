@@ -175,19 +175,26 @@
             // Command and URL prompt.
             press("o");
             const omni = commandInput();
+            const statusRoot = document.getElementById("elytra-status");
+            const statusTitle = document.querySelector("#elytra-status .elytra-status-title");
             check(
-                "o opens the URL prompt prefilled with the current URL",
-                Boolean(document.getElementById("elytra-command")) &&
+                "o opens the URL prompt inside the status bar",
+                Boolean(document.querySelector("#elytra-status #elytra-command")) &&
                     Boolean(omni) &&
                     omni.value === location.href &&
-                    statusMode() === "CMD",
-                `input=${omni?.value ?? "missing"} mode=${statusMode()}`
+                    statusMode() === "CMD" &&
+                    Boolean(statusRoot?.classList.contains("is-editing")) &&
+                    getComputedStyle(statusTitle).display === "none",
+                `input=${omni?.value ?? "missing"} mode=${statusMode()} editing=${statusRoot?.className} title=${statusTitle ? getComputedStyle(statusTitle).display : "missing"}`
             );
             if (omni) press("Escape", { target: omni });
             check(
-                "escape closes the URL prompt",
-                !document.getElementById("elytra-command") && statusMode() === "NOR",
-                `bar=${Boolean(document.getElementById("elytra-command"))} mode=${statusMode()}`
+                "escape closes the URL prompt and restores the address",
+                !document.getElementById("elytra-command") &&
+                    statusMode() === "NOR" &&
+                    !statusRoot?.classList.contains("is-editing") &&
+                    getComputedStyle(statusTitle).display !== "none",
+                `bar=${Boolean(document.getElementById("elytra-command"))} mode=${statusMode()} editing=${statusRoot?.className}`
             );
 
             press("O");
@@ -200,6 +207,48 @@
                 `prefix=${document.querySelector("#elytra-command .elytra-command-prefix")?.textContent} input=${omniNew?.value ?? "missing"}`
             );
             if (omniNew) press("Escape", { target: omniNew });
+
+            press(":");
+            const completionInput = commandInput();
+            if (completionInput) {
+                completionInput.value = "ta";
+                completionInput.dispatchEvent(new Event("input", { bubbles: true }));
+            }
+            const completionHint = document.querySelector("#elytra-command .elytra-command-hint");
+            check(
+                "command prompt hints matching completions",
+                Boolean(completionInput) &&
+                    statusInfo() === "Tab complete · Enter run · Esc" &&
+                    Boolean(completionHint?.textContent?.includes("tabnew [url]")) &&
+                    Boolean(completionHint?.textContent?.includes("1/4")),
+                `info=${statusInfo()} hint=${completionHint?.textContent ?? "missing"}`
+            );
+            const tabComplete = completionInput ? press("Tab", { target: completionInput }) : null;
+            check(
+                "Tab completes the command name",
+                Boolean(completionInput) &&
+                    tabComplete?.defaultPrevented === true &&
+                    completionInput.value === "tabnew",
+                `prevented=${tabComplete?.defaultPrevented} value=${completionInput?.value ?? "missing"}`
+            );
+            if (completionInput) press("Tab", { target: completionInput });
+            check(
+                "repeated Tab cycles command completions",
+                completionInput?.value === "tabclose",
+                `value=${completionInput?.value ?? "missing"}`
+            );
+            if (completionInput) press("Tab", { target: completionInput, shift: true });
+            check(
+                "Shift-Tab cycles completions backward",
+                completionInput?.value === "tabnew",
+                `value=${completionInput?.value ?? "missing"}`
+            );
+            if (completionInput) press("Escape", { target: completionInput });
+            check(
+                "escape cancels command completion",
+                !document.getElementById("elytra-command") && statusMode() === "NOR",
+                `bar=${Boolean(document.getElementById("elytra-command"))} mode=${statusMode()}`
+            );
 
             press(":");
             const command = commandInput();
@@ -282,6 +331,13 @@
                 input.value = "needle";
                 input.dispatchEvent(new Event("input", { bubbles: true }));
             }
+            check(
+                "find prompt is integrated in the status bar",
+                Boolean(document.querySelector("#elytra-status #elytra-find")) &&
+                    Boolean(statusRoot?.classList.contains("is-editing")) &&
+                    getComputedStyle(document.querySelector("#elytra-status .elytra-status-title")).display === "none",
+                `inStatus=${Boolean(document.querySelector("#elytra-status #elytra-find"))} editing=${statusRoot?.className}`
+            );
             const ticks = Array.from(document.querySelectorAll("#elytra-find-index .elytra-find-tick"));
             check(
                 "search rail ticks are clickable",
@@ -291,8 +347,9 @@
             ticks[1]?.click();
             check(
                 "clicking a rail tick activates that match",
-                activeTickIndex() === 1 && statusInfo().includes("find 2/3"),
-                `activeTick=${activeTickIndex()} info=${statusInfo()}`
+                activeTickIndex() === 1 &&
+                    document.querySelector("#elytra-find .elytra-find-count")?.textContent === "2/3",
+                `activeTick=${activeTickIndex()} count=${document.querySelector("#elytra-find .elytra-find-count")?.textContent}`
             );
             press("Escape");
 

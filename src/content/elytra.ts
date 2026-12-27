@@ -3,11 +3,13 @@
 // Runs in the extension wrapper world at document_start.
 import { DEFAULT_KEYMAP, KEYMAPS, normalizeKeymap, type KeymapPreset } from "./keymaps";
 import {
+    commandCompletion,
     goRootUrl,
     goUpUrl,
     markdownLink,
     parseCommand,
     resolveInput,
+    type CommandCandidate,
     type NavigationTarget,
 } from "./commands";
 import {
@@ -42,6 +44,13 @@ interface SelectionState {
     link: HTMLElement | null;
 }
 
+interface CommandCompletionState {
+    start: number;
+    end: number;
+    candidates: CommandCandidate[];
+    index: number;
+}
+
 interface CommandPrompt {
     kind: "url" | "command";
     bar: HTMLDivElement;
@@ -49,6 +58,7 @@ interface CommandPrompt {
     prefix: HTMLSpanElement;
     hint: HTMLSpanElement;
     newTab: boolean;
+    completion: CommandCompletionState | null;
 }
 
 interface HelpOverlay {
@@ -351,12 +361,17 @@ function install(): void {
         }
     }
 
+    function setStatusEditing(editing: boolean): void {
+        if (status) status.root.classList.toggle("is-editing", editing);
+    }
+
     function closeCommandPrompt(): void {
         const prompt = commandPrompt;
         if (!prompt) return;
         prompt.input.blur();
         prompt.bar.remove();
         commandPrompt = null;
+        setStatusEditing(false);
     }
 
     function closeHelp(): void {
@@ -654,7 +669,6 @@ function install(): void {
         if (!rootElement) return;
         const root = document.createElement("div");
         root.id = "elytra-status";
-        root.setAttribute("aria-hidden", "true");
         const mode = document.createElement("span");
         mode.className = "elytra-status-mode elytra-status-action";
         mode.dataset.mode = "normal";
@@ -805,16 +819,25 @@ function install(): void {
             }
         } else if (mode === "find" && findState) {
             const state = findState;
-            const total = state.matches.length;
-            const position = total === 0 ? "0/0" : `${state.active >= 0 ? state.active + 1 : 0}/${total}`;
-            info = `find ${position}`;
-            const prefix = state.direction < 0 ? "?" : "/";
-            if (state.query) info += ` · ${prefix}${state.query}`;
-            if (!state.open && activeFindLink()) info += " · Enter open";
+            if (state.open) {
+                info = "Enter lock · Esc cancel";
+            } else {
+                const total = state.matches.length;
+                const position = total === 0 ? "0/0" : `${state.active >= 0 ? state.active + 1 : 0}/${total}`;
+                info = `find ${position}`;
+                const prefix = state.direction < 0 ? "?" : "/";
+                if (state.query) info += ` · ${prefix}${state.query}`;
+                if (activeFindLink()) info += " · Enter open";
+            }
         } else if (mode === "select" && selectState) {
             info = `selected ${selectState.text.length} chars · y copy${selectState.link ? " · Enter open" : ""}`;
         } else if (mode === "command" && commandPrompt) {
-            info = commandPrompt.kind === "command" ? "command" : commandPrompt.newTab ? "open in new tab" : "open URL";
+            info =
+                commandPrompt.kind === "command"
+                    ? "Tab complete · Enter run · Esc"
+                    : commandPrompt.newTab
+                      ? "Enter open in new tab · Esc cancel"
+                      : "Enter open · Esc cancel";
         } else if (mode === "help") {
             info = "keybinds · Esc close";
         } else if (mode === "insert") {
@@ -1486,10 +1509,7 @@ function install(): void {
         const count = document.createElement("span");
         count.className = "elytra-find-count";
         count.textContent = "0/0";
-        const hint = document.createElement("span");
-        hint.className = "elytra-find-hint";
-        hint.textContent = "Enter lock · Esc cancel";
-        bar.append(prefix, input, count, hint);
+        bar.append(prefix, input, count);
         bar.addEventListener("click", event => event.stopPropagation());
         // Keep typed query keys out of site keydown shortcuts while leaving text input untouched.
         bar.addEventListener("keydown", event => event.stopPropagation());
@@ -1537,7 +1557,10 @@ function install(): void {
         linkBadge.className = "elytra-find-link-badge--hidden";
         linkBadge.setAttribute("aria-hidden", "true");
         linkBadge.textContent = "↗";
-        document.documentElement.append(bar, index, focus, crosshair, linkBadge);
+        ensureStatusBar();
+        if (status) status.root.insertBefore(bar, status.title);
+        else document.documentElement.appendChild(bar);
+        document.documentElement.append(index, focus, crosshair, linkBadge);
         findState = {
             open: false,
             query: "",
@@ -1577,6 +1600,7 @@ function install(): void {
         state.direction = direction;
         state.prefix.textContent = direction < 0 ? "?" : "/";
         state.bar.classList.remove("elytra-find--hidden");
+        setStatusEditing(true);
         const value = state.input.value;
         state.input.focus();
         state.input.select();
@@ -1588,6 +1612,7 @@ function install(): void {
         if (!state || !state.open) return;
         state.open = false;
         state.bar.classList.add("elytra-find--hidden");
+        setStatusEditing(false);
         state.input.blur();
     }
 
@@ -1642,6 +1667,7 @@ function install(): void {
         state.bar.remove();
         findState = null;
         findEditSnapshot = null;
+        if (!commandPrompt) setStatusEditing(false);
     }
 
     function clearFind(): void {
@@ -1708,6 +1734,62 @@ function install(): void {
         if (findState) updateFindQuery(findState.input.value);
     }
 
+    function updateCommandCompletionHint(): void {
+        const prompt = commandPrompt;
+        if (!prompt) return;
+        if (prompt.kind !== "command") {
+            prompt.hint.textContent =
+                prompt.newTab ? "Enter open in new tab · Esc cancel" : "Enter open · Esc cancel";
+            return;
+        }
+        if (prompt.completion) {
+            const active = prompt.completion.candidates[prompt.completion.index];
+            if (active) {
+                prompt.hint.textContent = `${active.display} ${prompt.completion.index + 1}/${prompt.completion.candidates.length}`;
+                return;
+            }
+        }
+        const context = commandCompletion(prompt.input.value);
+        if (context) {
+            if (!prompt.input.value.trim()) {
+                prompt.hint.textContent = `Tab complete · ${context.candidates.length} commands`;
+            } else {
+                prompt.hint.textContent = `${context.candidates[0].display} 1/${context.candidates.length}`;
+            }
+            return;
+        }
+        prompt.hint.textContent = "Enter run · Esc cancel";
+    }
+
+    function cycleCommandCompletion(prompt: CommandPrompt, delta: 1 | -1): void {
+        if (prompt.kind !== "command") return;
+        const input = prompt.input;
+        if (prompt.completion) {
+            const state = prompt.completion;
+            state.index = (state.index + delta + state.candidates.length) % state.candidates.length;
+            const next = state.candidates[state.index];
+            input.value = input.value.slice(0, state.start) + next.value + input.value.slice(state.end);
+            state.end = state.start + next.value.length;
+        } else {
+            const context = commandCompletion(input.value);
+            if (!context) return;
+            const index = delta > 0 ? 0 : context.candidates.length - 1;
+            const candidate = context.candidates[index];
+            input.value = input.value.slice(0, context.start) + candidate.value + input.value.slice(context.end);
+            prompt.completion = {
+                start: context.start,
+                end: context.start + candidate.value.length,
+                candidates: context.candidates,
+                index,
+            };
+        }
+        try {
+            input.setSelectionRange(input.value.length, input.value.length);
+        } catch {}
+        updateCommandCompletionHint();
+        refreshStatus();
+    }
+
     function openCommandPrompt(kind: "url" | "command", newTab = false): void {
         refreshAccessState();
         if (!isActive()) return;
@@ -1735,19 +1817,27 @@ function install(): void {
             prefix.textContent = ":";
             input.placeholder = "Command…";
             input.setAttribute("aria-label", "Elytra command");
-            hint.textContent = "Enter run · Esc cancel";
         } else {
             prefix.textContent = newTab ? "O" : "o";
             input.placeholder = "URL or search";
             input.setAttribute("aria-label", "Open URL or search");
             input.value = location.href;
-            hint.textContent = newTab ? "Enter open in new tab · Esc cancel" : "Enter open · Esc cancel";
         }
         bar.append(prefix, input, hint);
         bar.addEventListener("click", event => event.stopPropagation());
         bar.addEventListener("keydown", event => event.stopPropagation());
-        document.documentElement.appendChild(bar);
-        commandPrompt = { kind, bar, input, prefix, hint, newTab };
+        input.addEventListener("input", () => {
+            if (!commandPrompt) return;
+            commandPrompt.completion = null;
+            updateCommandCompletionHint();
+            refreshStatus();
+        });
+        ensureStatusBar();
+        if (status) status.root.insertBefore(bar, status.title);
+        else document.documentElement.appendChild(bar);
+        setStatusEditing(true);
+        commandPrompt = { kind, bar, input, prefix, hint, newTab, completion: null };
+        updateCommandCompletionHint();
         input.focus();
         input.select();
         refreshStatus();
@@ -1859,6 +1949,11 @@ function install(): void {
             consume(event);
             closeCommandPrompt();
             refreshStatus();
+            return;
+        }
+        if (event.key === "Tab" && !event.ctrlKey && !event.altKey && !event.metaKey) {
+            consume(event);
+            cycleCommandCompletion(prompt, event.shiftKey ? -1 : 1);
             return;
         }
         if (event.key === "Enter" && !event.ctrlKey && !event.altKey && !event.metaKey) {
@@ -2377,6 +2472,7 @@ function install(): void {
             const target = event.target;
             if (hintState && target instanceof Element && isEditable(target)) exitHints();
             if (findState && findState.open && target !== findState.input) cancelFindEdit();
+            if (commandPrompt && target !== commandPrompt.input) closeCommandPrompt();
             refreshStatus();
         },
         true
@@ -2386,6 +2482,7 @@ function install(): void {
         clearPrefix();
         if (hintState) removeHints();
         if (findState && findState.open) cancelFindEdit();
+        if (commandPrompt) closeCommandPrompt();
         refreshStatus();
     });
     ensureStatusBar();

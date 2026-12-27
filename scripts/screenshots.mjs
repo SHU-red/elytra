@@ -26,6 +26,7 @@ await mkdir(outDir, { recursive: true });
 const tempDir = await mkdtemp(path.join(path.dirname(stage.dir), "shots-"));
 let shotHints = null;
 let shotTyped = null;
+let shotCommand = null;
 let shotOptions = null;
 
 try {
@@ -57,6 +58,20 @@ try {
     await cp(typedPath, path.join(outDir, "typed.png"));
     shotTyped = path.join(outDir, "typed.png");
 
+    const commandPath = path.join(tempDir, "command.png");
+    const command = await runScreenshot(ladybird, {
+        extDir: stage.dir,
+        profileDir: profile.dir,
+        url: `${server.baseUrl}/shot-command.html`,
+        outPath: commandPath,
+        width: 900,
+        height: 640,
+        delay: 2,
+    });
+    if (command.code !== 0) throw new Error(`command screenshot failed:\n${command.output}`);
+    await cp(commandPath, path.join(outDir, "command.png"));
+    shotCommand = path.join(outDir, "command.png");
+
     // Warm-up creates the extension UUID binding so the options page can be loaded by its moz-extension URL.
     const warmUp = await runText(ladybird, {
         extDir: stage.dir,
@@ -87,5 +102,5 @@ try {
 }
 
 console.log(
-    `Screenshots written: ${path.relative(repoRoot, shotHints)}, ${path.relative(repoRoot, shotTyped)}, ${path.relative(repoRoot, shotOptions)}`
+    `Screenshots written: ${path.relative(repoRoot, shotHints)}, ${path.relative(repoRoot, shotTyped)}, ${path.relative(repoRoot, shotCommand)}, ${path.relative(repoRoot, shotOptions)}`
 );

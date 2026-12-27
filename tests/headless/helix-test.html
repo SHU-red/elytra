@@ -435,15 +435,17 @@
                 );
             }
             check(
-                "search count shown in status bar",
-                statusMode() === "FIND" && statusInfo().startsWith("find 1/2"),
-                `${statusMode()} | ${statusInfo()}`
+                "search count is shown in the integrated status prompt",
+                statusMode() === "FIND" &&
+                    document.querySelector("#elytra-find .elytra-find-count")?.textContent === "1/2" &&
+                    Boolean(document.querySelector("#elytra-status #elytra-find")) &&
+                    document.getElementById("elytra-status")?.classList.contains("is-editing"),
+                `${statusMode()} | ${document.querySelector("#elytra-find .elytra-find-count")?.textContent} | ${statusInfo()}`
             );
-            const findHint = document.querySelector("#elytra-find .elytra-find-hint");
             check(
-                "search bar teaches lock and cancel",
-                findHint?.textContent === "Enter lock · Esc cancel",
-                findHint?.textContent ?? "missing"
+                "status prompt teaches lock and cancel",
+                statusInfo() === "Enter lock · Esc cancel",
+                statusInfo()
             );
             const lockEnter = findInput ? press("Enter", { target: findInput }) : null;
             check(

@@ -14,7 +14,7 @@ const built = await build({
 });
 const moduleCode = built.outputFiles[0].text;
 const mod = await import(`data:text/javascript;base64,${Buffer.from(moduleCode).toString("base64")}`);
-const { resolveInput, goUpUrl, goRootUrl, markdownLink, parseCommand } = mod;
+const { resolveInput, goUpUrl, goRootUrl, markdownLink, parseCommand, commandCompletion } = mod;
 
 let passed = 0;
 let failed = 0;
@@ -66,6 +66,33 @@ check("parseCommand strips colon and splits args", parseCommand("  :open  exampl
     args: "example.com",
 });
 check("parseCommand empty is null", parseCommand(" :  "), null);
+check(
+    "command completion filters command names by prefix",
+    commandCompletion("ta")?.candidates.map(candidate => candidate.value),
+    ["tabnew", "tabclose", "tabnext", "tabprevious"]
+);
+check("command completion gives the replacement span", commandCompletion("ta")?.start, 0);
+check("command completion gives the prefix end", commandCompletion("ta")?.end, 2);
+check(
+    "command completion completes yank arguments",
+    {
+        start: commandCompletion("yank se")?.start,
+        end: commandCompletion("yank se")?.end,
+        values: commandCompletion("yank se")?.candidates.map(candidate => candidate.value),
+    },
+    { start: 5, end: 7, values: ["selection"] }
+);
+check(
+    "command completion completes set keymap values",
+    commandCompletion("set keymap v")?.candidates.map(candidate => candidate.value),
+    ["vim"]
+);
+check(
+    "command completion completes set keys",
+    commandCompletion("set e")?.candidates.map(candidate => candidate.value),
+    ["enabled"]
+);
+check("command completion returns null for unknown commands", commandCompletion("zzz"), null);
 
 console.log(`commands: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Elytra — keyboard-first browsing</title>
+    <link rel="stylesheet" href="/demo.css">
+</head>
+<body>
+    <div class="page">
+        <nav>
+            <div class="brand"><span class="brand-mark">e</span> elytra</div>
+            <div class="nav-links">
+                <a href="#docs">Docs</a>
+                <a href="#features">Features</a>
+                <a href="#changelog">Changelog</a>
+                <a href="#github">GitHub</a>
+            </div>
+        </nav>
+        <main>
+            <section class="hero">
+                <span class="eyebrow">Helix-style modal navigation</span>
+                <h1>Browse at the <span class="grad">speed of thought.</span></h1>
+                <p class="lede">Jump to any link with two characters, focus the first field with one key, and keep your hands on the keyboard. Built for Ladybird.</p>
+                <div class="actions">
+                    <a class="btn btn-primary" href="#start">Get started</a>
+                    <button class="btn btn-secondary" type="button">View source</button>
+                </div>
+            </section>
+            <div class="search">
+                <span class="search-icon">⌕</span>
+                <input placeholder="Search docs, commands, shortcuts…">
+                <span class="kbd"><span>i</span> focus input</span>
+            </div>
+            <section class="grid">
+                <article class="card">
+                    <h2><span class="accent">f</span> · two-char hints</h2>
+                    <p>Every visible link gets a two-letter label. Type it, done.</p>
+                </article>
+                <article class="card">
+                    <h2><span class="mint">i</span> · insert mode</h2>
+                    <p>Focus the first text field and start typing immediately.</p>
+                </article>
+                <article class="card">
+                    <h2><span class="accent">gg</span> / <span class="mint">ge</span> · jump</h2>
+                    <p>Helix motions for scrolling and moving around the page.</p>
+                </article>
+            </section>
+        </main>
+    </div>
+    <script>
+        setTimeout(() => {
+            window.dispatchEvent(new KeyboardEvent("keydown", { key: ":", bubbles: true, cancelable: true }));
+            setTimeout(() => {
+                const input = document.getElementById("elytra-command-input");
+                if (!input) return;
+                input.value = "ta";
+                input.dispatchEvent(new Event("input", { bubbles: true }));
+            }, 120);
+        }, 250);
+    </script>
+</body>
+</html>

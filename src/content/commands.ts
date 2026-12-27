@@ -10,6 +10,39 @@ export interface ParsedCommand {
     args: string;
 }
 
+export interface CommandSpec {
+    readonly name: string;
+    readonly usage: string;
+}
+
+export interface CommandCandidate {
+    readonly value: string;
+    readonly display: string;
+}
+
+export interface CommandCompletion {
+    readonly start: number;
+    readonly end: number;
+    readonly prefix: string;
+    readonly candidates: CommandCandidate[];
+}
+
+export const COMMAND_SPECS: readonly CommandSpec[] = [
+    { name: "open", usage: "<url>" },
+    { name: "tabnew", usage: "[url]" },
+    { name: "tabclose", usage: "" },
+    { name: "tabnext", usage: "" },
+    { name: "tabprevious", usage: "" },
+    { name: "back", usage: "" },
+    { name: "forward", usage: "" },
+    { name: "reload", usage: "" },
+    { name: "find", usage: "<query>" },
+    { name: "yank", usage: "url|title|selection|markdown" },
+    { name: "ignore", usage: "[pattern]" },
+    { name: "set", usage: "keymap|enabled <value>" },
+    { name: "help", usage: "" },
+];
+
 const SEARCH_BASE = "https://duckduckgo.com/?q=";
 const ALLOWED_PROTOCOLS = new Set(["http:", "https:", "file:", "ftp:"]);
 const LOCAL_HOST =
@@ -89,4 +122,42 @@ export function parseCommand(raw: string): ParsedCommand | null {
     const match = /^(\S+)(?:\s+([\s\S]*))?$/.exec(trimmed);
     if (!match) return null;
     return { name: match[1].toLowerCase(), args: (match[2] ?? "").trim() };
+}
+
+export function commandCompletion(raw: string): CommandCompletion | null {
+    const input = raw.replace(/^:\s*/, "");
+    if (!input.includes(" ")) {
+        const prefix = input.trim().toLowerCase();
+        const start = input.length - input.trimStart().length;
+        const candidates = COMMAND_SPECS.filter(spec => spec.name.startsWith(prefix)).map(spec => ({
+            value: spec.name,
+            display: spec.usage ? `${spec.name} ${spec.usage}` : spec.name,
+        }));
+        if (candidates.length === 0) return null;
+        return { start, end: start + prefix.length, prefix, candidates };
+    }
+
+    const commandMatch = /^(\s*)(\S+)(\s+)([\s\S]*)$/.exec(input);
+    if (!commandMatch) return null;
+    const name = commandMatch[2].toLowerCase();
+    if (!COMMAND_SPECS.some(spec => spec.name === name)) return null;
+    const args = commandMatch[4];
+    const tokenMatch = /^(.*\s)?(\S*)$/.exec(args);
+    const prefix = tokenMatch?.[2] ?? "";
+    const before = args.slice(0, Math.max(0, args.length - prefix.length));
+    const words = before.trim().split(/\s+/).filter(Boolean);
+    let values: string[] = [];
+    if (name === "yank" && words.length === 0) values = ["url", "title", "selection", "markdown"];
+    else if (name === "set") {
+        if (words.length === 0) values = ["keymap", "enabled"];
+        else if (words.length === 1 && words[0] === "keymap") values = ["helix", "vim"];
+        else if (words.length === 1 && words[0] === "enabled") values = ["true", "false"];
+    }
+    const lowerPrefix = prefix.toLowerCase();
+    const candidates = values
+        .filter(value => value.startsWith(lowerPrefix))
+        .map(value => ({ value, display: value }));
+    if (candidates.length === 0) return null;
+    const start = input.length - prefix.length;
+    return { start, end: input.length, prefix, candidates };
 }
