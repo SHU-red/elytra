@@ -1764,11 +1764,9 @@ function install(): void {
             case "open":
                 navigateFromInput(args, false);
                 break;
-            case "tabopen":
-                navigateFromInput(args, true);
-                break;
             case "tabnew":
-                sendTabAction("new");
+                if (args) navigateFromInput(args, true);
+                else sendTabAction("new");
                 break;
             case "tabclose":
                 sendTabAction("close");
@@ -1776,6 +1774,7 @@ function install(): void {
             case "tabnext":
                 sendTabAction("next");
                 break;
+            case "tabprevious":
             case "tabprev":
                 sendTabAction("prev");
                 break;
@@ -1804,9 +1803,9 @@ function install(): void {
                 else flashStatusNote(`unknown yank target: ${target}`);
                 break;
             }
-            case "blacklist":
+            case "ignore":
                 if (!args) {
-                    flashStatusNote("blacklist needs a pattern");
+                    openOptions();
                     break;
                 }
                 saveIgnoredPatterns([...ignoredPatterns, args]);
