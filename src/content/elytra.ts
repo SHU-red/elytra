@@ -2228,7 +2228,7 @@ function install(): void {
             prefix.textContent = newTab ? "O" : "o";
             input.placeholder = "URL or search";
             input.setAttribute("aria-label", "Open URL or search");
-            input.value = location.href;
+            if (!document.documentElement.hasAttribute("data-elytra-start")) input.value = location.href;
         }
         bar.append(prefix, input, hint);
         bar.addEventListener("click", event => event.stopPropagation());

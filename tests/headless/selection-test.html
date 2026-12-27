@@ -277,6 +277,16 @@
             );
             press("Escape");
 
+            document.documentElement.setAttribute("data-elytra-start", "");
+            press("o");
+            check(
+                "start page URL prompt is empty instead of extension URL",
+                commandInput()?.value === "" && statusMode() === "CMD",
+                `value=${JSON.stringify(commandInput()?.value)} mode=${statusMode()}`
+            );
+            press("Escape");
+            document.documentElement.removeAttribute("data-elytra-start");
+
             check("no unhandled page keydowns", pageKeydowns === 0, `pageKeydowns=${pageKeydowns}`);
             finish();
         }
