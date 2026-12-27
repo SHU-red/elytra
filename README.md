@@ -54,7 +54,7 @@ Every `main` push updates the rolling [`edge`](https://github.com/SHU-red/elytra
 
 - Not yet: cross-origin iframe relay, closed shadow roots, custom `:bind`/per-site config, zoom/reader/screenshot commands.
 - Tab actions, new-tab activation, clipboard reads and `p`/`P` are wired but not fully exercised by the single-view headless harness. Clipboard reads depend on `navigator.clipboard`.
-- Home/start-page navigation uses Ladybird's own `about:newtab` page: `gh` / empty `o` navigate the current tab there, while `gH` / `:home new` / empty `O` open a URL-less new tab. Ladybird's start page cannot run content scripts, so elytra's status bar and keybinds are not available there.
+- Home/start-page navigation uses Ladybird's configured start page (`newTabPageURL`): `gh` / empty `o` / `:home` navigate the current tab there, while `gH` / `:home new` / empty `O` open a URL-less new tab (fallback `about:newtab`). Ladybird's start page cannot run content scripts, so elytra's status bar and keybinds are not available there.
 
 ## License
 

@@ -131,10 +131,21 @@ async function runTabAction(action: TabAction, windowId: number | undefined): Pr
     return { ok: true };
 }
 
-async function runGoHome(newTab: boolean): Promise<{ ok: boolean; error?: string; id?: number }> {
-    // Current-tab home is handled by the content script navigating to about:newtab.
-    // A new-tab home opens without a URL so Ladybird uses its configured start page.
-    if (!newTab) return { ok: false, error: "current-tab home uses page navigation" };
+async function getStartPageUrl(): Promise<string> {
+    for (const setting of [browser.browserSettings?.newTabPageOverride, browser.browserSettings?.homepageOverride]) {
+        if (!setting) continue;
+        try {
+            const result = await setting.get({});
+            if (typeof result?.value === "string" && result.value.trim()) return result.value.trim();
+        } catch {}
+    }
+    return "about:newtab";
+}
+
+async function runGoHome(newTab: boolean): Promise<{ ok: boolean; error?: string; id?: number; url?: string }> {
+    // Current-tab home navigates to Ladybird's configured start page; a new-tab home opens
+    // without a URL so Ladybird applies the same configured start page itself.
+    if (!newTab) return { ok: true, url: await getStartPageUrl() };
     const created = await browser.tabs.create({ active: true });
     return { ok: true, id: created.id };
 }

@@ -71,12 +71,22 @@ interface ElytraBookmarks {
     getRecent?(numberOfItems: number): Promise<ElytraBookmarkNode[]>;
 }
 
+interface ElytraBrowserSetting {
+    get(details: Record<string, unknown>): Promise<{ value?: unknown; levelOfControl?: string }>;
+}
+
+interface ElytraBrowserSettings {
+    newTabPageOverride?: ElytraBrowserSetting;
+    homepageOverride?: ElytraBrowserSetting;
+}
+
 interface WebExtensionBrowser {
     runtime: ElytraRuntime;
     storage: ElytraStorage;
     tabs: ElytraTabs;
     history?: ElytraHistory;
     bookmarks?: ElytraBookmarks;
+    browserSettings?: ElytraBrowserSettings;
 }
 
 declare const browser: WebExtensionBrowser;

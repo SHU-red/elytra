@@ -606,23 +606,22 @@ function install(): void {
     }
 
     function goHome(newTab: boolean): void {
-        if (!newTab) {
-            try {
-                location.assign(START_PAGE_URL);
-                return;
-            } catch (error) {
-                console.error("elytra: goHome failed", error);
-                flashStatusNote("home failed");
-                return;
-            }
-        }
         browser.runtime
-            .sendMessage({ type: "elytra:goHome", newTab: true })
+            .sendMessage({ type: "elytra:goHome", newTab })
             .then(
                 response => {
-                    const result = response as { ok?: boolean; error?: string } | undefined;
-                    if (result?.ok) return;
-                    flashStatusNote(result?.error ? `home: ${result.error}` : "home failed");
+                    const result = response as { ok?: boolean; url?: string; error?: string } | undefined;
+                    if (!result?.ok) {
+                        flashStatusNote(result?.error ? `home: ${result.error}` : "home failed");
+                        return;
+                    }
+                    if (newTab) return;
+                    try {
+                        location.assign(result.url || START_PAGE_URL);
+                    } catch (error) {
+                        console.error("elytra: goHome failed", error);
+                        flashStatusNote("home failed");
+                    }
                 },
                 error => {
                     console.error("elytra: goHome failed", error);
