@@ -670,7 +670,7 @@ function install(): void {
         const root = document.createElement("div");
         root.id = "elytra-status";
         const mode = document.createElement("span");
-        mode.className = "elytra-status-mode elytra-status-action";
+        mode.className = "elytra-status-mode";
         mode.dataset.mode = "normal";
         mode.textContent = MODE_LABELS.normal;
         mode.title = "Pause keybinds (Shift-Esc)";

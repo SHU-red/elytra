@@ -15,7 +15,7 @@ Helix-inspired modal keyboard navigation for the [Ladybird browser](https://gith
 
 *Vibe-coded with AI.*
 
-## Features (v0.6.0)
+## Features (v0.6.1)
 
 - **Two-character link hints** — `f` current tab, `F` background-tab mode, `gw` Helix alias. Labels spread across the alphabet (`aa`, `ba`, `ca`, …) so the first key filters; typed prefix, leftover highlights and hidden non-matches; `Backspace` steps back, `Esc` cancels, second char activates; up to 676 visible clickables. Dark-purple badges with light text.
 - **Focus first input** — `i` / `gi` focuses the first visible, enabled, text-like input (skips hidden/disabled/readonly/checkbox/etc.). Typing passes through; `Esc` blurs.
@@ -27,7 +27,7 @@ Helix-inspired modal keyboard navigation for the [Ladybird browser](https://gith
 - **Pause & ignore** — `Shift-Esc` pauses keybinds on the current tab until reload; click the `NOR` badge or press `Shift-Esc` again to resume. Ignored pages enter in `OFF`, but `Shift-Esc` or clicking the `OFF` badge toggles a per-tab override to use keybinds there anyway; press again to return `OFF`. Options has a global **Enable elytra** switch and a wildcard **Ignored sites** list matching hostname + pathname (`example.com`, `*.example.com`, `example.com/admin/*`, `example.com:8080/*`, `*`); add `:port` to restrict a pattern to that port. Disabled pages show `OFF` and leave every key native; ignored pages highlight the matching pattern.
 - **Clickable status bar** — one fixed bottom line: `[NOR|INS|HINT|FIND|LOCK|SEL|CMD|HELP|OFF] elytra <preset> │ host/path  ignore-site  find  info`. While `/`, `?`, `o`, `O` or `:` is active, the center host/path slot becomes the prompt input (dark field, honey focus ring, inline count/completion); `Esc` restores the clickable address. Every control has a mouse action: mode badge pauses/resumes (or opens settings when off), `elytra` opens settings, preset switches Helix/Vim, host/path copies the URL, `ignore site` toggles the exact hostname, `find` opens search, right-side info opens search or jumps to the next match. The redundant `settings` button is gone: the `elytra` word is the settings target.
 - **Keymap presets & full reference** — **Helix (default)** and **Vim (Neovim)** on the Options page or by clicking `helix`/`vim`, stored in `storage.local` and applied live. Options includes a structured **All keybinds** table with separate Helix and Vim columns covering every key and status-bar mouse action.
-- **Helix palette UI** — dark purple surfaces, light lilac/white text, honey/mint accents; no white text on bright backgrounds.
+- **Helix palette UI** — dark purple surfaces, light lilac/white text, honey/mint accents; the full-height 64px left mode segment uses a distinct bright fill with dark bold ink for every mode (`NOR`, `INS`, `HINT`, `FIND`, `LOCK`, `SEL`, `CMD`, `HELP`, `OFF`) so it stays readable and the status bar never shifts widths; no white text on bright backgrounds.
 
 ## Keybinds
 

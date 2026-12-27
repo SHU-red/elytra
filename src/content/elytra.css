@@ -35,7 +35,7 @@
     display: flex !important;
     align-items: center !important;
     gap: 10px !important;
-    padding: 0 14px !important;
+    padding: 0 14px 0 0 !important;
     background: linear-gradient(90deg, #1d1129 0%, #2c183e 50%, #1d1129 100%) !important;
     color: var(--hx-fg) !important;
     border-top: 1px solid rgba(219, 191, 239, 0.28) !important;
@@ -51,59 +51,81 @@
 .elytra-status-mode {
     display: inline-flex !important;
     align-items: center !important;
-    height: 22px !important;
-    padding: 0 10px !important;
-    border-radius: 6px !important;
+    justify-content: center !important;
+    align-self: stretch !important;
+    flex: 0 0 64px !important;
+    width: 64px !important;
+    min-width: 64px !important;
+    max-width: 64px !important;
+    height: 100% !important;
+    padding: 0 !important;
+    border-radius: 0 !important;
     font-size: 12px !important;
-    font-weight: 800 !important;
-    letter-spacing: 0.09em !important;
-    background: var(--hx-bg-elev) !important;
-    color: var(--hx-lilac) !important;
-    border: 1px solid rgba(219, 191, 239, 0.32) !important;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+    font-weight: 900 !important;
+    letter-spacing: 0.11em !important;
+    font-variant-numeric: tabular-nums !important;
+    background: var(--hx-lilac) !important;
+    color: #1d1129 !important;
+    -webkit-text-fill-color: #1d1129 !important;
+    border: 0 !important;
+    border-right: 1px solid rgba(29, 17, 41, 0.3) !important;
+    box-shadow: none !important;
     box-sizing: border-box !important;
+    pointer-events: auto !important;
+    cursor: pointer !important;
+    transition: filter 120ms ease !important;
+}
+
+.elytra-status-mode:hover {
+    filter: brightness(1.07) !important;
 }
 
 .elytra-status-mode[data-mode="insert"] {
-    color: var(--hx-mint) !important;
-    border-color: rgba(159, 242, 143, 0.44) !important;
+    background: var(--hx-mint) !important;
+    color: #0d2415 !important;
+    -webkit-text-fill-color: #0d2415 !important;
 }
 
 .elytra-status-mode[data-mode="hint"] {
-    color: var(--hx-honey) !important;
-    border-color: rgba(239, 186, 93, 0.52) !important;
+    background: var(--hx-honey) !important;
+    color: #2a1704 !important;
+    -webkit-text-fill-color: #2a1704 !important;
 }
 
 .elytra-status-mode[data-mode="find"] {
-    color: var(--hx-lavender) !important;
-    border-color: rgba(164, 160, 232, 0.56) !important;
+    background: var(--hx-lavender) !important;
+    color: #17143b !important;
+    -webkit-text-fill-color: #17143b !important;
 }
 
 .elytra-status-mode[data-mode="find"].is-locked {
-    color: var(--hx-honey) !important;
-    background: var(--hx-bg-alt) !important;
-    border-color: rgba(239, 186, 93, 0.65) !important;
+    background: #f08c5a !important;
+    color: #2a0d05 !important;
+    -webkit-text-fill-color: #2a0d05 !important;
 }
 
 .elytra-status-mode[data-mode="select"] {
-    color: var(--hx-mint) !important;
-    border-color: rgba(159, 242, 143, 0.52) !important;
+    background: #5dd6c0 !important;
+    color: #06231f !important;
+    -webkit-text-fill-color: #06231f !important;
 }
 
 .elytra-status-mode[data-mode="command"] {
-    color: var(--hx-honey) !important;
-    border-color: rgba(239, 186, 93, 0.58) !important;
+    background: #e98ccb !important;
+    color: #2e0a20 !important;
+    -webkit-text-fill-color: #2e0a20 !important;
 }
 
 .elytra-status-mode[data-mode="help"] {
-    color: var(--hx-lilac) !important;
-    border-color: rgba(219, 191, 239, 0.58) !important;
+    background: #7fb8ff !important;
+    color: #0b1b33 !important;
+    -webkit-text-fill-color: #0b1b33 !important;
 }
 
 .elytra-status-mode[data-mode="off"] {
-    color: var(--hx-silver) !important;
-    background: var(--hx-bg-alt) !important;
-    border-color: rgba(90, 89, 119, 0.65) !important;
+    background: #b8b3c8 !important;
+    color: #1d1129 !important;
+    -webkit-text-fill-color: #1d1129 !important;
 }
 
 .elytra-status-action {
