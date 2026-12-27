@@ -86,10 +86,35 @@
             const beforeShift = pageKeydowns;
             const shiftEsc = press("Escape", { shift: true });
             check(
-                "shift-esc stays native on ignored page",
-                !shiftEsc.defaultPrevented && statusMode() === "OFF" && pageKeydowns === beforeShift + 1,
-                `prevented=${shiftEsc.defaultPrevented} mode=${statusMode()} keydowns=${pageKeydowns}`
+                "shift-esc exits OFF override on ignored page",
+                shiftEsc.defaultPrevented && statusMode() === "NOR" && pageKeydowns === beforeShift,
+                `prevented=${shiftEsc.defaultPrevented} mode=${statusMode()} keydowns=${pageKeydowns - beforeShift}`
             );
+            const j = press("j");
+            check(
+                "overridden ignored page handles keybinds",
+                j.defaultPrevented && scrollY > 0,
+                `prevented=${j.defaultPrevented} scrollY=${scrollY}`
+            );
+            const beforeSecondShift = pageKeydowns;
+            const shiftEscAgain = press("Escape", { shift: true });
+            check(
+                "second shift-esc returns ignored page to OFF",
+                shiftEscAgain.defaultPrevented &&
+                    statusMode() === "OFF" &&
+                    pageKeydowns === beforeSecondShift,
+                `prevented=${shiftEscAgain.defaultPrevented} mode=${statusMode()} keydowns=${pageKeydowns - beforeSecondShift}`
+            );
+            const fAgain = press("f");
+            check(
+                "keys pass through again after ignored override ends",
+                !fAgain.defaultPrevented && pageKeydowns === beforeSecondShift + 1,
+                `prevented=${fAgain.defaultPrevented} keydowns=${pageKeydowns - beforeSecondShift}`
+            );
+            modeEl?.click();
+            check("clicking OFF badge overrides ignore for tab", statusMode() === "NOR", statusMode());
+            modeEl?.click();
+            check("clicking NOR badge returns ignored page to OFF", statusMode() === "OFF", statusMode());
             finish();
         }
 

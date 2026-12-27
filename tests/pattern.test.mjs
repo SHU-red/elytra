@@ -61,6 +61,19 @@ check(
     "127.0.0.*"
 );
 check(
+    "host port pattern matches that port only",
+    [
+        matchIgnoredPattern("http://192.168.178.55:8080/i/?rid=6b3103beef375", ["192.168.178.55:8080/*"]),
+        matchIgnoredPattern("http://192.168.178.55:8081/i/?rid=6b3103beef375", ["192.168.178.55:8080/*"]),
+    ],
+    ["192.168.178.55:8080/*", null]
+);
+check(
+    "port pattern supports wildcard",
+    matchIgnoredPattern("https://example.com:8443/x", ["example.com:*"]),
+    "example.com:*"
+);
+check(
     "path glob matches hostname + pathname only",
     [
         matchIgnoredPattern("http://127.0.0.1:8080/ignored-site.html?x=1", ["127.0.0.1/ignored-*"]),

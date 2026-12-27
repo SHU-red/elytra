@@ -28,6 +28,13 @@
     <div id="many"></div>
     <div class="filler">filler content for scrolling</div>
     <h2 id="bottom-marker">BOTTOM MARKER</h2>
+    <div id="hidden-search-matches">
+        <div style="display:none">link hidden display</div>
+        <div style="visibility:hidden">link hidden visibility</div>
+        <div style="opacity:0">link hidden opacity</div>
+        <div style="content-visibility:hidden">link hidden content-visibility</div>
+        <div style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap"><span>link hidden sr-only</span></div>
+    </div>
     <pre id="results"></pre>
     <script>
         const many = document.getElementById("many");
@@ -93,6 +100,29 @@
         }
         function statusBadge() {
             return document.querySelector("#elytra-status .elytra-status-mode");
+        }
+        const FIND_HIGHLIGHT_NAMES = ["elytra-find", "elytra-find-link", "elytra-find-active", "elytra-find-active-link"];
+        function highlightRanges(name) {
+            const highlight = CSS.highlights.get(name);
+            return highlight ? Array.from(highlight) : [];
+        }
+        function findRanges() {
+            return FIND_HIGHLIGHT_NAMES.flatMap(highlightRanges);
+        }
+        function findCount() {
+            return findRanges().length;
+        }
+        function activeRange() {
+            return highlightRanges("elytra-find-active")[0] ?? highlightRanges("elytra-find-active-link")[0] ?? null;
+        }
+        function activeLinkId() {
+            const range = activeRange();
+            return range?.startContainer?.parentElement?.closest("a")?.id ?? "";
+        }
+        function activeTickIndex() {
+            return Array.from(document.querySelectorAll("#elytra-find-index .elytra-find-tick")).findIndex(tick =>
+                tick.classList.contains("elytra-find-tick--active")
+            );
         }
 
         (() => {
@@ -225,18 +255,25 @@
             const siteEl = document.querySelector("#elytra-status .elytra-status-site");
             const findBtnEl = document.querySelector("#elytra-status .elytra-status-find");
             const infoEl = document.querySelector("#elytra-status .elytra-status-info");
+            const settingsEl = document.querySelector("#elytra-status .elytra-status-settings");
             const controls = [
                 ["mode", modeEl],
                 ["brand", brandEl],
                 ["title", titleEl],
                 ["site", siteEl],
                 ["find", findBtnEl],
+                ["settings", settingsEl],
                 ["info", infoEl],
             ];
             check(
                 "every status control is mouse-clickable with a tooltip",
                 controls.every(([, el]) => el && getComputedStyle(el).pointerEvents === "auto" && Boolean(el.title)),
                 controls.map(([name, el]) => `${name}:${el ? getComputedStyle(el).pointerEvents : "missing"}`).join(" ")
+            );
+            check(
+                "settings button is labelled and opens settings",
+                settingsEl?.textContent === "settings" && settingsEl?.title === "Open elytra settings",
+                `${settingsEl?.textContent ?? "missing"} | ${settingsEl?.title ?? "missing"}`
             );
 
             press("Escape", { shift: true });
@@ -286,31 +323,57 @@
             link2Clicks = 0;
             press("/");
             const findInput = document.getElementById("elytra-find-input");
+            const link1RectBefore = document.getElementById("link1")?.getBoundingClientRect();
+            const link2RectBefore = document.getElementById("link2")?.getBoundingClientRect();
             check(
                 "slash opens the search bar",
                 Boolean(findInput) && document.activeElement === findInput && statusMode() === "FIND",
                 `input=${Boolean(findInput)} active=${document.activeElement?.id || document.activeElement?.tagName} mode=${statusMode()}`
             );
-            let matchEls = [];
             if (findInput) {
                 findInput.value = "link";
                 findInput.dispatchEvent(new Event("input", { bubbles: true }));
-                matchEls = Array.from(document.querySelectorAll(".elytra-find-match"));
             }
-            const inactiveMatch = matchEls.find(el => !el.classList.contains("elytra-find-match--active")) ?? matchEls[0];
-            const activeMatch = matchEls.find(el => el.classList.contains("elytra-find-match--active"));
-            const matchStyle = inactiveMatch ? getComputedStyle(inactiveMatch) : null;
-            const activeMatchStyle = activeMatch ? getComputedStyle(activeMatch) : null;
-            check("search highlights all text matches", matchEls.length === 2, `matches=${matchEls.length}`);
+            const link1RectAfter = document.getElementById("link1")?.getBoundingClientRect();
+            const link2RectAfter = document.getElementById("link2")?.getBoundingClientRect();
+            const normalHighlight = getComputedStyle(document.documentElement, "::highlight(elytra-find)");
+            const activeHighlight = getComputedStyle(document.documentElement, "::highlight(elytra-find-active-link)");
+            check("search highlights all visible text matches", findCount() === 2, `matches=${findCount()}`);
             check(
-                "search matches use bright Helix contrast",
-                matchStyle?.backgroundColor === "rgb(219, 191, 239)" && matchStyle?.color === "rgb(29, 17, 41)",
-                `bg=${matchStyle?.backgroundColor} fg=${matchStyle?.color}`
+                "search does not wrap or change page text",
+                document.querySelector(".elytra-find-match") === null &&
+                    document.getElementById("link1")?.textContent === "First link" &&
+                    document.getElementById("link2")?.textContent === "Second link" &&
+                    findRanges().every(range => range.startContainer.nodeType === Node.TEXT_NODE),
+                `spans=${document.querySelectorAll(".elytra-find-match").length} text=${document.getElementById("link1")?.textContent}`
             );
             check(
-                "active search match uses honey highlight",
-                activeMatchStyle?.backgroundColor === "rgb(239, 186, 93)" && activeMatchStyle?.color === "rgb(29, 17, 41)",
-                `bg=${activeMatchStyle?.backgroundColor} fg=${activeMatchStyle?.color}`
+                "search highlight does not change page layout",
+                Boolean(link1RectBefore) &&
+                    Boolean(link1RectAfter) &&
+                    Boolean(link2RectBefore) &&
+                    Boolean(link2RectAfter) &&
+                    link1RectBefore.left === link1RectAfter.left &&
+                    link1RectBefore.width === link1RectAfter.width &&
+                    link2RectBefore.left === link2RectAfter.left &&
+                    link2RectBefore.width === link2RectAfter.width,
+                `link1 ${link1RectBefore?.width ?? "?"}→${link1RectAfter?.width ?? "?"} link2 ${link2RectBefore?.left ?? "?"}→${link2RectAfter?.left ?? "?"}`
+            );
+            check(
+                "link search matches use link highlights",
+                highlightRanges("elytra-find-link").length === 1 &&
+                    highlightRanges("elytra-find-active-link").length === 1,
+                `link=${highlightRanges("elytra-find-link").length} activeLink=${highlightRanges("elytra-find-active-link").length}`
+            );
+            check(
+                "search matches use dark purple with white ink",
+                normalHighlight.backgroundColor === "rgb(69, 40, 89)" && normalHighlight.color === "rgb(255, 255, 255)",
+                `bg=${normalHighlight.backgroundColor} fg=${normalHighlight.color}`
+            );
+            check(
+                "active search match uses dark surface with honey ink",
+                activeHighlight.backgroundColor === "rgb(40, 23, 51)" && activeHighlight.color === "rgb(239, 186, 93)",
+                `bg=${activeHighlight.backgroundColor} fg=${activeHighlight.color}`
             );
             const findIndex = document.getElementById("elytra-find-index");
             const findTicks = findIndex ? Array.from(findIndex.querySelectorAll(".elytra-find-tick")) : [];
@@ -324,12 +387,43 @@
             check(
                 "page index marks the active match",
                 findTicks[0]?.classList.contains("elytra-find-tick--active") === true,
-                `activeTick=${findTicks.findIndex(tick => tick.classList.contains("elytra-find-tick--active"))}`
+                `activeTick=${activeTickIndex()}`
             );
+            const activeRangeBefore = activeRange();
             check(
                 "first search match starts active",
-                matchEls[0]?.classList.contains("elytra-find-match--active") === true,
-                matchEls[0]?.className ?? "missing"
+                activeRangeBefore?.toString() === "link" && activeLinkId() === "link1",
+                `text=${activeRangeBefore?.toString() ?? "missing"} link=${activeLinkId()}`
+            );
+            const linkBadge = document.getElementById("elytra-find-link-badge");
+            check(
+                "active link match shows the link badge",
+                Boolean(linkBadge) &&
+                    !linkBadge.classList.contains("elytra-find-link-badge--hidden") &&
+                    linkBadge.textContent === "↗",
+                `badge=${linkBadge ? linkBadge.className : "missing"}`
+            );
+            const focusFrame = document.getElementById("elytra-find-focus");
+            const frameRectBefore = focusFrame?.getBoundingClientRect();
+            const activeRect = activeRangeBefore?.getBoundingClientRect();
+            check(
+                "active search match has a visible focus frame",
+                Boolean(focusFrame) &&
+                    !focusFrame.classList.contains("elytra-find-focus--hidden") &&
+                    getComputedStyle(focusFrame).display !== "none" &&
+                    Boolean(activeRect) &&
+                    Boolean(frameRectBefore) &&
+                    frameRectBefore.left <= activeRect.left &&
+                    frameRectBefore.top <= activeRect.top &&
+                    frameRectBefore.right >= activeRect.right &&
+                    frameRectBefore.bottom >= activeRect.bottom,
+                `frame=${focusFrame ? getComputedStyle(focusFrame).display : "missing"}`
+            );
+            const crosshair = document.getElementById("elytra-find-crosshair");
+            check(
+                "crosshair stays hidden while typing",
+                Boolean(crosshair) && crosshair.classList.contains("elytra-find-crosshair--hidden"),
+                `crosshair=${crosshair ? crosshair.className : "missing"}`
             );
             if (findInput) {
                 const keydownsBeforeFindTyping = pageKeydowns;
@@ -345,54 +439,97 @@
                 statusMode() === "FIND" && statusInfo().startsWith("find 1/2"),
                 `${statusMode()} | ${statusInfo()}`
             );
-            if (findInput) press("Escape", { target: findInput });
-            let activeIndex = matchEls.findIndex(el => el.classList.contains("elytra-find-match--active"));
+            const findHint = document.querySelector("#elytra-find .elytra-find-hint");
             check(
-                "escape closes search bar but keeps highlights",
-                Boolean(document.getElementById("elytra-find")?.classList.contains("elytra-find--hidden")) &&
-                    document.querySelectorAll(".elytra-find-match").length === 2 &&
-                    activeIndex === 0 &&
-                    statusMode() === "FIND",
-                `bar=${document.getElementById("elytra-find")?.className} matches=${document.querySelectorAll(".elytra-find-match").length} active=${activeIndex} mode=${statusMode()}`
+                "search bar teaches lock and cancel",
+                findHint?.textContent === "Enter lock · Esc cancel",
+                findHint?.textContent ?? "missing"
             );
+            const lockEnter = findInput ? press("Enter", { target: findInput }) : null;
+            check(
+                "enter locks search without activating links",
+                lockEnter?.defaultPrevented === true &&
+                    link1Clicks === 0 &&
+                    link2Clicks === 0 &&
+                    Boolean(document.getElementById("elytra-find")?.classList.contains("elytra-find--hidden")) &&
+                    findCount() === 2 &&
+                    activeLinkId() === "link1" &&
+                    statusMode() === "LOCK" &&
+                    document.activeElement !== findInput,
+                `prevented=${lockEnter?.defaultPrevented} link1=${link1Clicks} link2=${link2Clicks} bar=${document.getElementById("elytra-find")?.className} link=${activeLinkId()} mode=${statusMode()}`
+            );
+            const rays = crosshair ? Array.from(crosshair.querySelectorAll(".elytra-find-ray")) : [];
+            const rayRects = rays.map(ray => ray.getBoundingClientRect());
+            const [topRay, bottomRay, leftRay, rightRay] = rayRects;
+            const rightRayLeftBefore = rightRay?.left;
+            check(
+                "locked search shows thin full-page crosshair",
+                Boolean(crosshair) &&
+                    !crosshair.classList.contains("elytra-find-crosshair--hidden") &&
+                    rays.length === 4 &&
+                    rays.every(ray => getComputedStyle(ray).display !== "none") &&
+                    getComputedStyle(rays[0]).width === "1px" &&
+                    getComputedStyle(rays[2]).height === "1px" &&
+                    Boolean(frameRectBefore) &&
+                    topRay.bottom <= frameRectBefore.top &&
+                    bottomRay.top >= frameRectBefore.bottom &&
+                    leftRay.right <= frameRectBefore.left &&
+                    rightRay.left >= frameRectBefore.right,
+                `rays=${rays.length} crosshair=${crosshair ? getComputedStyle(crosshair).display : "missing"}`
+            );
+            check("locked link match advertises enter open", statusInfo().includes("Enter open"), statusInfo());
             press("n");
-            activeIndex = Array.from(document.querySelectorAll(".elytra-find-match")).findIndex(el =>
-                el.classList.contains("elytra-find-match--active")
-            );
-            check("n jumps to next search match", activeIndex === 1, `active=${activeIndex}`);
-            const activeTickAfterN = Array.from(document.querySelectorAll("#elytra-find-index .elytra-find-tick")).findIndex(
-                tick => tick.classList.contains("elytra-find-tick--active")
-            );
-            check("page index follows active search match", activeTickAfterN === 1, `activeTick=${activeTickAfterN}`);
-            press("Enter");
             check(
-                "enter activates active link match",
-                link2Clicks === 1 && activeIndex === 1,
-                `link2Clicks=${link2Clicks} active=${activeIndex}`
+                "n jumps to next search match",
+                activeLinkId() === "link2" && activeTickIndex() === 1,
+                `link=${activeLinkId()} activeTick=${activeTickIndex()}`
+            );
+            const frameRectAfterN = document.getElementById("elytra-find-focus")?.getBoundingClientRect();
+            check(
+                "focus frame follows active search match",
+                Boolean(frameRectBefore) && Boolean(frameRectAfterN) && frameRectAfterN.left !== frameRectBefore.left,
+                `before=${frameRectBefore?.left ?? "missing"} after=${frameRectAfterN?.left ?? "missing"}`
+            );
+            const rightRayLeftAfterN = document.querySelector(".elytra-find-ray--right")?.getBoundingClientRect().left;
+            check(
+                "crosshair follows active search match",
+                typeof rightRayLeftBefore === "number" && rightRayLeftAfterN !== rightRayLeftBefore,
+                `before=${rightRayLeftBefore ?? "missing"} after=${rightRayLeftAfterN ?? "missing"}`
+            );
+            const openLinkEnter = press("Enter");
+            check(
+                "second enter opens active link match",
+                openLinkEnter.defaultPrevented &&
+                    link2Clicks === 1 &&
+                    link1Clicks === 0 &&
+                    location.hash === "#second",
+                `prevented=${openLinkEnter.defaultPrevented} link2Clicks=${link2Clicks} hash=${location.hash}`
             );
             press("N", { shift: true });
-            activeIndex = Array.from(document.querySelectorAll(".elytra-find-match")).findIndex(el =>
-                el.classList.contains("elytra-find-match--active")
+            check(
+                "N jumps backwards through matches",
+                activeLinkId() === "link1" && activeTickIndex() === 0,
+                `link=${activeLinkId()} activeTick=${activeTickIndex()}`
             );
-            check("N jumps backwards through matches", activeIndex === 0, `active=${activeIndex}`);
             press("Enter");
             check(
                 "enter activates another active link match",
-                link1Clicks === 1,
-                `link1Clicks=${link1Clicks}`
+                link1Clicks === 1 && location.hash === "#clicked",
+                `link1Clicks=${link1Clicks} hash=${location.hash}`
             );
             infoEl?.click();
-            activeIndex = Array.from(document.querySelectorAll(".elytra-find-match")).findIndex(el =>
-                el.classList.contains("elytra-find-match--active")
-            );
-            check("clicking status info jumps to next match", activeIndex === 1, `active=${activeIndex}`);
+            check("clicking status info jumps to next match", activeLinkId() === "link2", `link=${activeLinkId()}`);
             press("Escape");
             check(
                 "escape clears search highlights",
-                document.querySelectorAll(".elytra-find-match").length === 0 &&
+                findCount() === 0 &&
                     !document.getElementById("elytra-find-index") &&
+                    !document.getElementById("elytra-find") &&
+                    !document.getElementById("elytra-find-focus") &&
+                    !document.getElementById("elytra-find-crosshair") &&
+                    !document.getElementById("elytra-find-link-badge") &&
                     statusMode() === "NOR",
-                `matches=${document.querySelectorAll(".elytra-find-match").length} index=${Boolean(document.getElementById("elytra-find-index"))} mode=${statusMode()}`
+                `matches=${findCount()} index=${Boolean(document.getElementById("elytra-find-index"))} focus=${Boolean(document.getElementById("elytra-find-focus"))} mode=${statusMode()}`
             );
 
             findBtnEl?.click();
@@ -408,17 +545,109 @@
                 press("Enter", { target: reopenedFindInput });
             }
             check(
-                "enter in search bar activates active link and hides bar",
-                link1Clicks === 2 &&
-                    Boolean(document.getElementById("elytra-find")?.classList.contains("elytra-find--hidden")),
-                `link1Clicks=${link1Clicks} bar=${document.getElementById("elytra-find")?.className}`
+                "re-locking search does not activate link",
+                link1Clicks === 1 &&
+                    link2Clicks === 1 &&
+                    Boolean(document.getElementById("elytra-find")?.classList.contains("elytra-find--hidden")) &&
+                    findCount() === 2 &&
+                    statusMode() === "LOCK",
+                `link1Clicks=${link1Clicks} link2Clicks=${link2Clicks} bar=${document.getElementById("elytra-find")?.className} matches=${findCount()}`
+            );
+            press("n");
+            check(
+                "n moves after reopened commit",
+                activeLinkId() === "link2" && activeTickIndex() === 1,
+                `link=${activeLinkId()} activeTick=${activeTickIndex()}`
+            );
+
+            press("/");
+            const restoreInput = document.getElementById("elytra-find-input");
+            const ticksAfterReopen = Array.from(document.querySelectorAll("#elytra-find-index .elytra-find-tick--active"));
+            check(
+                "reopening search keeps exactly one active tick",
+                ticksAfterReopen.length === 1 &&
+                    ticksAfterReopen[0] === document.querySelectorAll("#elytra-find-index .elytra-find-tick")[0],
+                `activeTicks=${ticksAfterReopen.length}`
+            );
+            if (restoreInput) {
+                restoreInput.value = "filler";
+                restoreInput.dispatchEvent(new Event("input", { bubbles: true }));
+                press("Escape", { target: restoreInput });
+            }
+            check(
+                "escape cancels edit and restores previous search",
+                findCount() === 2 &&
+                    activeLinkId() === "link2" &&
+                    activeTickIndex() === 1 &&
+                    statusInfo().includes("/link") &&
+                    statusInfo().includes("Enter open") &&
+                    Boolean(document.getElementById("elytra-find")?.classList.contains("elytra-find--hidden")) &&
+                    statusMode() === "LOCK",
+                `matches=${findCount()} link=${activeLinkId()} info=${statusInfo()} mode=${statusMode()}`
+            );
+
+            press("/");
+            const zeroInput = document.getElementById("elytra-find-input");
+            if (zeroInput) {
+                zeroInput.value = "no-such-match";
+                zeroInput.dispatchEvent(new Event("input", { bubbles: true }));
+            }
+            const zeroEnter = zeroInput ? press("Enter", { target: zeroInput }) : null;
+            check(
+                "enter with zero matches stays in search bar",
+                zeroEnter?.defaultPrevented === true &&
+                    Boolean(zeroInput) &&
+                    document.activeElement === zeroInput &&
+                    !document.getElementById("elytra-find")?.classList.contains("elytra-find--hidden") &&
+                    findCount() === 0,
+                `prevented=${zeroEnter?.defaultPrevented} active=${document.activeElement?.id || document.activeElement?.tagName} matches=${findCount()}`
+            );
+            if (zeroInput) press("Escape", { target: zeroInput });
+            check(
+                "escape after zero-match edit restores previous search",
+                findCount() === 2 && activeLinkId() === "link2" && activeTickIndex() === 1 && statusMode() === "LOCK",
+                `matches=${findCount()} link=${activeLinkId()} activeTick=${activeTickIndex()} mode=${statusMode()}`
+            );
+
+            press("/");
+            const fillerInput = document.getElementById("elytra-find-input");
+            if (fillerInput) {
+                fillerInput.value = "filler";
+                fillerInput.dispatchEvent(new Event("input", { bubbles: true }));
+                press("Enter", { target: fillerInput });
+            }
+            check(
+                "locking a non-link search hides bar",
+                Boolean(document.getElementById("elytra-find")?.classList.contains("elytra-find--hidden")) &&
+                    findCount() === 1 &&
+                    statusInfo().startsWith("find 1/1") &&
+                    statusMode() === "LOCK",
+                `bar=${document.getElementById("elytra-find")?.className} info=${statusInfo()} mode=${statusMode()} matches=${findCount()}`
+            );
+            check(
+                "non-link search has no link highlights",
+                highlightRanges("elytra-find-link").length === 0 &&
+                    highlightRanges("elytra-find-active-link").length === 0 &&
+                    Boolean(document.getElementById("elytra-find-link-badge")?.classList.contains("elytra-find-link-badge--hidden")),
+                `link=${highlightRanges("elytra-find-link").length} activeLink=${highlightRanges("elytra-find-active-link").length}`
+            );
+            const pageKeysBeforeNonLink = pageKeydowns;
+            const nonLinkEnter = press("Enter");
+            check(
+                "enter on non-link match is consumed without activating links",
+                nonLinkEnter.defaultPrevented &&
+                    link1Clicks === 1 &&
+                    link2Clicks === 1 &&
+                    pageKeydowns === pageKeysBeforeNonLink,
+                `prevented=${nonLinkEnter.defaultPrevented} link1=${link1Clicks} link2=${link2Clicks} pageKeydowns=${pageKeydowns - pageKeysBeforeNonLink}`
             );
             press("Escape");
-            press("Escape");
             check(
-                "escape cancels an empty search",
-                !document.getElementById("elytra-find") && statusMode() === "NOR",
-                `${Boolean(document.getElementById("elytra-find"))} | ${statusMode()}`
+                "escape clears non-link search",
+                findCount() === 0 &&
+                    !document.getElementById("elytra-find-index") &&
+                    statusMode() === "NOR",
+                `matches=${findCount()} mode=${statusMode()}`
             );
 
             infoEl?.click();
@@ -428,6 +657,11 @@
                 document.activeElement?.id || document.activeElement?.tagName
             );
             press("Escape");
+            check(
+                "escape cancels an empty search",
+                !document.getElementById("elytra-find") && statusMode() === "NOR",
+                `${Boolean(document.getElementById("elytra-find"))} | ${statusMode()}`
+            );
 
             const failures = lines.filter(line => line.startsWith("FAIL"));
             lines.push(failures.length === 0 ? "SUMMARY: ALL PASS" : `SUMMARY: ${failures.length} FAILED`);

@@ -1,5 +1,5 @@
-// Wildcard ignore patterns: match hostname + pathname; `*` matches any characters.
-// Hosts are case-insensitive; paths are case-sensitive; scheme, port, query and hash are ignored.
+// Wildcard ignore patterns: match hostname + pathname; an optional `:port` on the host restricts the port.
+// `*` matches any characters. Hosts are case-insensitive; paths are case-sensitive; scheme, query and hash are ignored.
 
 export const DEFAULT_ENABLED = true;
 export const DEFAULT_IGNORED_PATTERNS: readonly string[] = Object.freeze([]);
@@ -31,15 +31,38 @@ export function matchIgnoredPattern(url: string, patterns: readonly string[]): s
     }
     const host = parsed.hostname.toLowerCase();
     const path = parsed.pathname || "/";
+    const port =
+        parsed.port ||
+        (parsed.protocol === "http:" ? "80" : parsed.protocol === "https:" ? "443" : "");
     for (const pattern of normalizeIgnoredPatterns(patterns)) {
         const slash = pattern.indexOf("/");
-        const hostPattern = (slash === -1 ? pattern : pattern.slice(0, slash)).toLowerCase();
+        const rawHost = slash === -1 ? pattern : pattern.slice(0, slash);
         const pathPattern = slash === -1 ? null : pattern.slice(slash);
+        const { host: hostPattern, port: portPattern } = parseHostPattern(rawHost);
         if (!globMatch(hostPattern, host)) continue;
+        if (portPattern !== null && !globMatch(portPattern, port)) continue;
         if (pathPattern !== null && !globMatch(pathPattern, path)) continue;
         return pattern;
     }
     return null;
+}
+
+function parseHostPattern(pattern: string): { host: string; port: string | null } {
+    if (pattern.startsWith("[")) {
+        const close = pattern.indexOf("]");
+        if (close !== -1) {
+            const rest = pattern.slice(close + 1);
+            return {
+                host: pattern.slice(0, close + 1).toLowerCase(),
+                port: rest.startsWith(":") ? rest.slice(1).toLowerCase() : null,
+            };
+        }
+    }
+    const colon = pattern.lastIndexOf(":");
+    if (colon > 0) {
+        return { host: pattern.slice(0, colon).toLowerCase(), port: pattern.slice(colon + 1).toLowerCase() };
+    }
+    return { host: pattern.toLowerCase(), port: null };
 }
 
 function globMatch(pattern: string, text: string): boolean {

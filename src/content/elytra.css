@@ -6,7 +6,10 @@
 #elytra-status,
 #elytra-hint-layer,
 #elytra-find,
-#elytra-find-index {
+#elytra-find-index,
+#elytra-find-focus,
+#elytra-find-crosshair,
+#elytra-find-link-badge {
     --hx-bg: #3b224c;
     --hx-bg-alt: #281733;
     --hx-bg-elev: #452859;
@@ -72,6 +75,12 @@
 .elytra-status-mode[data-mode="find"] {
     color: var(--hx-lavender) !important;
     border-color: rgba(164, 160, 232, 0.56) !important;
+}
+
+.elytra-status-mode[data-mode="find"].is-locked {
+    color: var(--hx-honey) !important;
+    background: var(--hx-bg-alt) !important;
+    border-color: rgba(239, 186, 93, 0.65) !important;
 }
 
 .elytra-status-mode[data-mode="off"] {
@@ -164,13 +173,27 @@
     border-color: var(--hx-honey) !important;
 }
 
-.elytra-status-find {
+.elytra-status-find,
+.elytra-status-settings {
     font-size: 11px !important;
     padding: 2px 8px !important;
     border-radius: 5px !important;
-    color: var(--hx-honey) !important;
     background: rgba(69, 40, 89, 0.42) !important;
+}
+
+.elytra-status-find {
+    color: var(--hx-honey) !important;
     border: 1px solid rgba(239, 186, 93, 0.34) !important;
+}
+
+.elytra-status-settings {
+    color: var(--hx-lilac) !important;
+    border: 1px solid rgba(219, 191, 239, 0.34) !important;
+}
+
+.elytra-status-settings:hover {
+    color: var(--hx-white) !important;
+    border-color: rgba(219, 191, 239, 0.72) !important;
 }
 
 .elytra-status-info {
@@ -306,19 +329,87 @@
     white-space: nowrap !important;
 }
 
-.elytra-find-match {
-    background-color: #dbbfef !important;
-    color: #1d1129 !important;
-    border-radius: 3px !important;
-    box-shadow: 0 0 0 1px #1d1129, 0 0 0 2px rgba(219, 191, 239, 0.9), 0 0 10px rgba(164, 160, 232, 0.65) !important;
-    -webkit-box-decoration-break: clone !important;
-    box-decoration-break: clone !important;
+::highlight(elytra-find) {
+    background-color: #452859;
+    color: #ffffff;
 }
 
-.elytra-find-match--active {
-    background-color: #efba5d !important;
+::highlight(elytra-find-link) {
+    background-color: #452859;
+    color: #ffffff;
+    text-decoration: underline;
+}
+
+::highlight(elytra-find-active) {
+    background-color: #281733;
+    color: #efba5d;
+}
+
+::highlight(elytra-find-active-link) {
+    background-color: #281733;
+    color: #efba5d;
+    text-decoration: underline;
+}
+
+#elytra-find-link-badge {
+    position: fixed !important;
+    z-index: 2147483646 !important;
+    padding: 0 0.3em !important;
+    border-radius: 999px !important;
+    background: #efba5d !important;
     color: #1d1129 !important;
-    box-shadow: 0 0 0 2px #1d1129, 0 0 0 4px #efba5d, 0 0 0 6px rgba(239, 186, 93, 0.42), 0 0 20px rgba(239, 186, 93, 0.9) !important;
+    -webkit-text-fill-color: #1d1129 !important;
+    font: 800 11px/1.5 var(--hx-font) !important;
+    box-shadow: 0 0 0 1px #1d1129, 0 0 0 2px rgba(239, 186, 93, 0.45) !important;
+    pointer-events: none !important;
+    user-select: none !important;
+    white-space: nowrap !important;
+}
+
+#elytra-find-link-badge.elytra-find-link-badge--hidden {
+    display: none !important;
+}
+
+#elytra-find-focus {
+    position: fixed !important;
+    z-index: 2147483645 !important;
+    box-sizing: border-box !important;
+    border: 1px solid var(--hx-honey) !important;
+    border-radius: 4px !important;
+    background: transparent !important;
+    box-shadow: 0 0 0 1px rgba(29, 17, 41, 0.55), 0 0 10px rgba(239, 186, 93, 0.25) !important;
+    pointer-events: none !important;
+    user-select: none !important;
+}
+
+#elytra-find-focus.elytra-find-focus--hidden {
+    display: none !important;
+}
+
+#elytra-find-crosshair {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 2147483644 !important;
+    pointer-events: none !important;
+    user-select: none !important;
+    overflow: hidden !important;
+}
+
+#elytra-find-crosshair.elytra-find-crosshair--hidden {
+    display: none !important;
+}
+
+.elytra-find-ray {
+    position: fixed !important;
+    display: block !important;
+    background: var(--hx-honey) !important;
+    opacity: 0.8 !important;
+    box-shadow: 0 0 0 1px rgba(29, 17, 41, 0.45) !important;
+    pointer-events: none !important;
+}
+
+.elytra-find-ray--hidden {
+    display: none !important;
 }
 
 #elytra-find-index {
@@ -365,3 +456,4 @@
     background: var(--hx-honey) !important;
     box-shadow: 0 0 0 1px #1d1129, 0 0 0 2px rgba(239, 186, 93, 0.9), 0 0 12px rgba(239, 186, 93, 0.85) !important;
 }
+

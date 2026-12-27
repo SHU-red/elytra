@@ -25,16 +25,29 @@ interface HintState {
     layer: HTMLDivElement;
 }
 
+interface FindMatch {
+    range: Range;
+    link: HTMLElement | null;
+}
+
 interface FindState {
     open: boolean;
     query: string;
-    matches: HTMLElement[];
+    matches: FindMatch[];
     active: number;
     bar: HTMLDivElement;
     input: HTMLInputElement;
     count: HTMLSpanElement;
     index: HTMLDivElement;
     ticks: HTMLSpanElement[];
+    focus: HTMLDivElement;
+    crosshair: HTMLDivElement;
+    linkBadge: HTMLDivElement;
+}
+
+interface FindEditSnapshot {
+    query: string;
+    active: number;
 }
 
 interface StatusBar {
@@ -44,6 +57,7 @@ interface StatusBar {
     title: HTMLSpanElement;
     site: HTMLSpanElement;
     findButton: HTMLSpanElement;
+    settingsButton: HTMLSpanElement;
     info: HTMLSpanElement;
 }
 
@@ -53,8 +67,12 @@ const MAX_FIND_MATCHES = 1000;
 const HINT_SELECTOR =
     'a[href], button, [role="link"], [role="button"], summary, [onclick], [tabindex]:not([tabindex="-1"])';
 const FIND_EXCLUDED_SELECTOR =
-    "#elytra-status, #elytra-find, #elytra-hint-layer, script, style, noscript, textarea, input, select, option, svg, [contenteditable]:not([contenteditable='false'])";
+    "script, style, noscript, textarea, input, select, option, svg, [contenteditable]:not([contenteditable='false'])";
 const FIND_LINK_SELECTOR = 'a[href], [role="link"]';
+const FIND_HIGHLIGHT = "elytra-find";
+const FIND_LINK_HIGHLIGHT = "elytra-find-link";
+const FIND_ACTIVE_HIGHLIGHT = "elytra-find-active";
+const FIND_ACTIVE_LINK_HIGHLIGHT = "elytra-find-active-link";
 const FIELD_TYPES: Readonly<Record<string, true>> = {
     text: true,
     search: true,
@@ -96,6 +114,10 @@ function install(): void {
     let prefixTimer = 0;
     let hintState: HintState | null = null;
     let findState: FindState | null = null;
+    let findEditSnapshot: FindEditSnapshot | null = null;
+    let findFocusFrame = 0;
+    let findInputTimer = 0;
+    let findHeavy = false;
     let status: StatusBar | null = null;
     let lastTitle = "";
     let statusFrame = 0;
@@ -104,6 +126,7 @@ function install(): void {
     let ignoredPatterns: string[] = [...DEFAULT_IGNORED_PATTERNS];
     let matchedPattern: string | null = null;
     let paused = false;
+    let ignoredOverride = false;
     let flashNote = "";
     let flashTimer = 0;
 
@@ -139,22 +162,87 @@ function install(): void {
         }
     }
 
-    function scrollToBottom(): void {
-        window.scrollTo(0, document.documentElement.scrollHeight);
+    function isScrollableOnAxis(el: Element, axis: "x" | "y"): boolean {
+        const style = getComputedStyle(el);
+        const overflow = axis === "y" ? style.overflowY : style.overflowX;
+        const root = document.scrollingElement ?? document.documentElement;
+        if (el === root) {
+            if (overflow === "hidden" || overflow === "clip") return false;
+        } else if (overflow !== "auto" && overflow !== "scroll" && overflow !== "overlay") {
+            return false;
+        }
+        return axis === "y"
+            ? el.scrollHeight > el.clientHeight + 1
+            : el.scrollWidth > el.clientWidth + 1;
     }
 
-    function isRawEnabled(): boolean {
-        return enabled && matchedPattern === null;
+    function scrollTarget(axis: "x" | "y"): Element {
+        const root = document.scrollingElement ?? document.documentElement;
+        if (isScrollableOnAxis(root, axis)) return root;
+        let best: Element | null = null;
+        let bestArea = 0;
+        const considerPath = (start: Element | null): void => {
+            let node = start;
+            while (node && node !== document.body && node !== document.documentElement) {
+                if (isScrollableOnAxis(node, axis)) {
+                    const rect = node.getBoundingClientRect();
+                    const area = Math.max(0, rect.width * rect.height);
+                    if (area > bestArea) {
+                        best = node;
+                        bestArea = area;
+                    }
+                }
+                node = node.parentElement;
+            }
+        };
+        considerPath(document.elementFromPoint(innerWidth / 2, innerHeight / 2));
+        if (!best) considerPath(document.activeElement);
+        return best ?? root;
+    }
+
+    function scrollByOffset(left: number, top: number): void {
+        const target = scrollTarget(top !== 0 ? "y" : "x");
+        if (target === (document.scrollingElement ?? document.documentElement)) {
+            window.scrollBy(left, top);
+            return;
+        }
+        target.scrollLeft += left;
+        target.scrollTop += top;
+    }
+
+    function scrollToTop(): void {
+        const target = scrollTarget("y");
+        if (target === (document.scrollingElement ?? document.documentElement)) {
+            window.scrollTo(0, 0);
+            return;
+        }
+        target.scrollTop = 0;
+    }
+
+    function scrollToBottom(): void {
+        const target = scrollTarget("y");
+        if (target === (document.scrollingElement ?? document.documentElement)) {
+            window.scrollTo(0, document.documentElement.scrollHeight);
+            return;
+        }
+        target.scrollTop = target.scrollHeight;
     }
 
     function isActive(): boolean {
-        return isRawEnabled() && !paused;
+        if (!enabled || paused) return false;
+        return matchedPattern === null || ignoredOverride;
     }
 
     function refreshAccessState(): void {
         const nextMatch = matchIgnoredPattern(location.href, ignoredPatterns);
+        if (nextMatch !== matchedPattern) ignoredOverride = false;
         matchedPattern = nextMatch;
-        if (!isRawEnabled() && paused) paused = false;
+        if (!enabled) {
+            paused = false;
+            ignoredOverride = false;
+        } else if (matchedPattern !== null && paused) {
+            paused = false;
+        }
         if (!isActive()) {
             clearPrefix();
             if (hintState) removeHints();
@@ -172,8 +260,9 @@ function install(): void {
     }
 
     function scrollLabel(): string {
-        const max = Math.max(1, document.documentElement.scrollHeight - innerHeight);
-        const position = Math.min(Math.max(scrollY, 0), max);
+        const target = scrollTarget("y");
+        const max = Math.max(1, target.scrollHeight - target.clientHeight);
+        const position = Math.min(Math.max(target.scrollTop, 0), max);
         if (position <= 0) return "top";
         if (position >= max - 1) return "bot";
         return `${Math.round((position / max) * 100)}%`;
@@ -230,6 +319,14 @@ function install(): void {
         refreshStatus();
     }
 
+    function setIgnoredOverride(next: boolean): void {
+        ignoredOverride = next;
+        clearPrefix();
+        if (hintState) removeHints();
+        if (findState) removeFind();
+        refreshStatus();
+    }
+
     function saveIgnoredPatterns(next: string[]): void {
         const previous = ignoredPatterns;
         ignoredPatterns = normalizeIgnoredPatterns(next);
@@ -275,7 +372,8 @@ function install(): void {
         mode.title = "Pause keybinds (Shift-Esc)";
         bindStatusClick(mode, () => {
             refreshAccessState();
-            if (!isRawEnabled()) openOptions();
+            if (!enabled) openOptions();
+            else if (matchedPattern !== null) setIgnoredOverride(!ignoredOverride);
             else setPaused(!paused);
         });
         const brand = document.createElement("span");
@@ -318,6 +416,11 @@ function install(): void {
             if (!isActive()) openOptions();
             else openFind();
         });
+        const settingsButton = document.createElement("span");
+        settingsButton.className = "elytra-status-settings elytra-status-action";
+        settingsButton.textContent = "settings";
+        settingsButton.title = "Open elytra settings";
+        bindStatusClick(settingsButton, openOptions);
         const info = document.createElement("span");
         info.className = "elytra-status-info elytra-status-action";
         info.title = "Search page (/)";
@@ -333,9 +436,9 @@ function install(): void {
             }
             openFind();
         });
-        root.append(mode, brand, preset, separator, title, spacer, site, findButton, info);
+        root.append(mode, brand, preset, separator, title, spacer, site, findButton, settingsButton, info);
         rootElement.appendChild(root);
-        status = { root, mode, preset, title, site, findButton, info };
+        status = { root, mode, preset, title, site, findButton, settingsButton, info };
         refreshStatus();
     }
 
@@ -350,10 +453,11 @@ function install(): void {
         }
         if (matchedPattern) {
             site.textContent = `ignored: ${matchedPattern}`;
-            site.title =
-                matchedPattern.toLowerCase() === location.hostname.toLowerCase()
-                    ? "Ignored — click to re-enable this site"
-                    : `Ignored by wildcard ${matchedPattern} — click to open settings`;
+            site.title = ignoredOverride
+                ? "Ignored site override active — Shift-Esc or click mode to return OFF"
+                : matchedPattern.toLowerCase() === location.hostname.toLowerCase()
+                  ? "Ignored — click to re-enable this site"
+                  : `Ignored by wildcard ${matchedPattern} — click to open settings`;
             site.classList.add("is-ignored");
             return;
         }
@@ -366,14 +470,20 @@ function install(): void {
         refreshAccessState();
         if (!status) return;
         const mode = currentMode();
-        status.mode.textContent = MODE_LABELS[mode];
+        const lockedFind = mode === "find" && Boolean(findState && !findState.open);
+        status.mode.textContent = lockedFind ? "LOCK" : MODE_LABELS[mode];
         status.mode.dataset.mode = mode;
+        status.mode.classList.toggle("is-locked", lockedFind);
         status.mode.title =
             mode === "off"
-                ? isRawEnabled()
-                    ? "Paused — click or Shift-Esc to resume"
-                    : "Click to open settings"
-                : "Pause keybinds (Shift-Esc)";
+                ? !enabled
+                    ? "Click to open settings"
+                    : matchedPattern !== null
+                      ? "Ignored — click or Shift-Esc to resume"
+                      : "Paused — click or Shift-Esc to resume"
+                : lockedFind
+                  ? "Search locked — click to pause"
+                  : "Pause keybinds (Shift-Esc)";
         status.preset.textContent = keymap.label;
         status.preset.title = presetTitle();
         refreshSiteControl();
@@ -404,6 +514,7 @@ function install(): void {
             const position = total === 0 ? "0/0" : `${state.active >= 0 ? state.active + 1 : 0}/${total}`;
             info = `find ${position}`;
             if (state.query) info += ` · /${state.query}`;
+            if (!state.open && activeFindLink()) info += " · Enter open";
         } else if (mode === "insert") {
             const el = document.activeElement as HTMLElement | null;
             info = el?.getAttribute("placeholder") || el?.id || "editable";
@@ -631,17 +742,40 @@ function install(): void {
         applyHintFilter();
     }
 
-    function clearFindMarks(state: FindState): void {
-        const parents: Set<Node> = new Set();
-        for (const mark of state.matches) {
-            const parent = mark.parentNode;
-            if (!parent) continue;
-            parent.replaceChild(document.createTextNode(mark.textContent ?? ""), mark);
-            parents.add(parent);
+    function setFindHighlight(name: string, ranges: Range[]): void {
+        if (ranges.length === 0) CSS.highlights.delete(name);
+        else CSS.highlights.set(name, new Highlight(...ranges));
+    }
+
+    function clearFindHighlights(): void {
+        CSS.highlights.delete(FIND_HIGHLIGHT);
+        CSS.highlights.delete(FIND_LINK_HIGHLIGHT);
+        CSS.highlights.delete(FIND_ACTIVE_HIGHLIGHT);
+        CSS.highlights.delete(FIND_ACTIVE_LINK_HIGHLIGHT);
+    }
+
+    function applyFindHighlights(state: FindState): void {
+        const normal: Range[] = [];
+        const links: Range[] = [];
+        const activeMatch = state.active >= 0 ? state.matches[state.active] : null;
+        for (let i = 0; i < state.matches.length; i++) {
+            if (i === state.active) continue;
+            const match = state.matches[i];
+            if (match.link) links.push(match.range);
+            else normal.push(match.range);
         }
-        for (const parent of parents) parent.normalize();
+        setFindHighlight(FIND_HIGHLIGHT, normal);
+        setFindHighlight(FIND_LINK_HIGHLIGHT, links);
+        setFindHighlight(FIND_ACTIVE_HIGHLIGHT, activeMatch && !activeMatch.link ? [activeMatch.range] : []);
+        setFindHighlight(FIND_ACTIVE_LINK_HIGHLIGHT, activeMatch?.link ? [activeMatch.range] : []);
+    }
+
+    function clearFindMarks(state: FindState): void {
+        clearFindHighlights();
+        if (state.active >= 0) state.ticks[state.active]?.classList.remove("elytra-find-tick--active");
         state.matches = [];
         state.active = -1;
+        state.linkBadge.classList.add("elytra-find-link-badge--hidden");
     }
 
     function updateFindCount(state: FindState): void {
@@ -659,31 +793,116 @@ function install(): void {
             return;
         }
         state.index.classList.remove("elytra-find-index--hidden");
-        if (state.ticks.length !== matches.length) {
-            const ticks: HTMLSpanElement[] = [];
-            const fragment = document.createDocumentFragment();
-            for (let i = 0; i < matches.length; i++) {
-                const tick = document.createElement("span");
-                tick.className = "elytra-find-tick";
-                fragment.appendChild(tick);
-                ticks.push(tick);
-            }
-            state.index.replaceChildren(fragment);
-            state.ticks = ticks;
-        }
         const scrollTop = window.scrollY;
+        const positions = new Array<number>(matches.length);
         for (let i = 0; i < matches.length; i++) {
-            const rect = matches[i].getBoundingClientRect();
-            const top = Math.min(100, Math.max(0, ((rect.top + scrollTop) / docHeight) * 100));
-            state.ticks[i].style.top = `${top}%`;
+            const rect = matches[i].range.getBoundingClientRect();
+            positions[i] = Math.min(100, Math.max(0, ((rect.top + scrollTop) / docHeight) * 100));
         }
+        while (state.ticks.length < matches.length) {
+            const tick = document.createElement("span");
+            tick.className = "elytra-find-tick";
+            state.index.appendChild(tick);
+            state.ticks.push(tick);
+        }
+        while (state.ticks.length > matches.length) state.ticks.pop()?.remove();
+        for (let i = 0; i < matches.length; i++) {
+            state.ticks[i].style.top = `${positions[i]}%`;
+        }
+    }
+
+    function updateFindFocus(state: FindState): void {
+        const match = state.active >= 0 ? state.matches[state.active] : null;
+        if (!match) {
+            state.focus.classList.add("elytra-find-focus--hidden");
+            state.crosshair.classList.add("elytra-find-crosshair--hidden");
+            state.linkBadge.classList.add("elytra-find-link-badge--hidden");
+            return;
+        }
+        const rect = match.range.getBoundingClientRect();
+        if (
+            rect.width < 1 ||
+            rect.height < 1 ||
+            rect.bottom < 0 ||
+            rect.top > innerHeight ||
+            rect.right < 0 ||
+            rect.left > innerWidth
+        ) {
+            state.focus.classList.add("elytra-find-focus--hidden");
+            state.crosshair.classList.add("elytra-find-crosshair--hidden");
+            state.linkBadge.classList.add("elytra-find-link-badge--hidden");
+            return;
+        }
+        const pad = 5;
+        const left = rect.left - pad;
+        const top = rect.top - pad;
+        const width = rect.width + pad * 2;
+        const height = rect.height + pad * 2;
+        state.focus.style.left = `${left}px`;
+        state.focus.style.top = `${top}px`;
+        state.focus.style.width = `${width}px`;
+        state.focus.style.height = `${height}px`;
+        state.focus.classList.remove("elytra-find-focus--hidden");
+        if (match.link) {
+            const badgeLeft = Math.max(0, Math.min(innerWidth - 24, Math.round(left + width - 4)));
+            const badgeTop = top >= 16 ? Math.round(top - 14) : Math.round(top + height + 2);
+            state.linkBadge.style.left = `${badgeLeft}px`;
+            state.linkBadge.style.top = `${badgeTop}px`;
+            state.linkBadge.classList.remove("elytra-find-link-badge--hidden");
+        } else {
+            state.linkBadge.classList.add("elytra-find-link-badge--hidden");
+        }
+        if (state.open) {
+            state.crosshair.classList.add("elytra-find-crosshair--hidden");
+            return;
+        }
+
+        const crosshair = state.crosshair;
+        const gap = 14;
+        const cx = Math.round(left + width / 2);
+        const cy = Math.round(top + height / 2);
+        const topLen = Math.max(0, Math.round(top - gap));
+        const bottomStart = Math.round(top + height + gap);
+        const bottomLen = Math.max(0, Math.round(innerHeight - bottomStart));
+        const leftLen = Math.max(0, Math.round(left - gap));
+        const rightStart = Math.round(left + width + gap);
+        const rightLen = Math.max(0, Math.round(innerWidth - rightStart));
+
+        const topRay = crosshair.children[0] as HTMLElement;
+        topRay.style.left = `${cx}px`;
+        topRay.style.top = "0px";
+        topRay.style.width = "1px";
+        topRay.style.height = `${topLen}px`;
+        topRay.classList.toggle("elytra-find-ray--hidden", topLen <= 0);
+
+        const bottomRay = crosshair.children[1] as HTMLElement;
+        bottomRay.style.left = `${cx}px`;
+        bottomRay.style.top = `${bottomStart}px`;
+        bottomRay.style.width = "1px";
+        bottomRay.style.height = `${bottomLen}px`;
+        bottomRay.classList.toggle("elytra-find-ray--hidden", bottomLen <= 0);
+
+        const leftRay = crosshair.children[2] as HTMLElement;
+        leftRay.style.left = "0px";
+        leftRay.style.top = `${cy}px`;
+        leftRay.style.width = `${leftLen}px`;
+        leftRay.style.height = "1px";
+        leftRay.classList.toggle("elytra-find-ray--hidden", leftLen <= 0);
+
+        const rightRay = crosshair.children[3] as HTMLElement;
+        rightRay.style.left = `${rightStart}px`;
+        rightRay.style.top = `${cy}px`;
+        rightRay.style.width = `${rightLen}px`;
+        rightRay.style.height = "1px";
+        rightRay.classList.toggle("elytra-find-ray--hidden", rightLen <= 0);
+
+        crosshair.classList.remove("elytra-find-crosshair--hidden");
     }
 
     function activeFindLink(): HTMLElement | null {
         const state = findState;
         if (!state || state.active < 0 || state.active >= state.matches.length) return null;
-        const match = state.matches[state.active];
-        return (match?.closest(FIND_LINK_SELECTOR) as HTMLElement | null) ?? null;
+        return state.matches[state.active]?.link ?? null;
     }
 
     function activateFindLink(link: HTMLElement): void {
@@ -697,21 +916,80 @@ function install(): void {
     }
 
     function setActiveFind(state: FindState, index: number): void {
+        const previous = state.active;
+        if (previous >= 0 && previous !== index) {
+            state.ticks[previous]?.classList.remove("elytra-find-tick--active");
+        }
         state.active = index;
-        for (let i = 0; i < state.matches.length; i++) {
-            state.matches[i].classList.toggle("elytra-find-match--active", i === index);
+        if (index >= 0 && index !== previous) {
+            state.ticks[index]?.classList.add("elytra-find-tick--active");
         }
-        for (let i = 0; i < state.ticks.length; i++) {
-            state.ticks[i].classList.toggle("elytra-find-tick--active", i === index);
-        }
+        applyFindHighlights(state);
         updateFindCount(state);
         const match = index >= 0 ? state.matches[index] : null;
-        if (!match) return;
-        try {
-            match.scrollIntoView({ block: "center", inline: "nearest" });
-        } catch {
-            match.scrollIntoView();
+        if (!match) {
+            updateFindFocus(state);
+            return;
         }
+        const rect = match.range.getBoundingClientRect();
+        const viewBottom = innerHeight - 44;
+        const root = document.scrollingElement ?? document.documentElement;
+        if (rect.top < 0 || rect.bottom > viewBottom) {
+            const target = scrollTarget("y");
+            const viewport = target === root ? innerHeight : target.clientHeight;
+            scrollByOffset(0, rect.top + rect.height / 2 - viewport / 2);
+        }
+        if (rect.left < 0 || rect.right > innerWidth) {
+            const target = scrollTarget("x");
+            const viewport = target === root ? innerWidth : target.clientWidth;
+            scrollByOffset(rect.left + rect.width / 2 - viewport / 2, 0);
+        }
+        updateFindFocus(state);
+    }
+
+    function isHiddenElement(el: Element, cache: WeakMap<Element, boolean>): boolean {
+        const cached = cache.get(el);
+        if (cached !== undefined) return cached;
+        let hidden = false;
+        if (el !== document.body && el !== document.documentElement) {
+            const style = getComputedStyle(el);
+            hidden =
+                style.display === "none" ||
+                Number(style.opacity) === 0 ||
+                style.getPropertyValue("content-visibility") === "hidden";
+            if (
+                !hidden &&
+                (style.overflowX === "hidden" ||
+                    style.overflowX === "clip" ||
+                    style.overflowY === "hidden" ||
+                    style.overflowY === "clip")
+            ) {
+                const rect = el.getBoundingClientRect();
+                hidden = rect.width <= 1 || rect.height <= 1;
+            }
+            if (!hidden && el.parentElement) hidden = isHiddenElement(el.parentElement, cache);
+        }
+        cache.set(el, hidden);
+        return hidden;
+    }
+
+    function isTextNodeVisible(node: Text, hiddenCache: WeakMap<Element, boolean>): boolean {
+        const parent = node.parentElement;
+        if (!parent) return false;
+        const style = getComputedStyle(parent);
+        if (style.visibility === "hidden" || style.visibility === "collapse") return false;
+        if (isHiddenElement(parent, hiddenCache)) return false;
+        for (const rect of parent.getClientRects()) {
+            if (rect.width > 1 && rect.height > 1) return true;
+        }
+        if (style.display === "contents") {
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            for (const rect of range.getClientRects()) {
+                if (rect.width > 1 && rect.height > 1) return true;
+            }
+        }
+        return false;
     }
 
     function wrapFindMatches(state: FindState, query: string): void {
@@ -725,14 +1003,17 @@ function install(): void {
                 if (!parent) return NodeFilter.FILTER_REJECT;
                 if (parent.closest(FIND_EXCLUDED_SELECTOR)) return NodeFilter.FILTER_REJECT;
                 const text = node.nodeValue;
-                if (!text || !text.trim()) return NodeFilter.FILTER_REJECT;
+                if (!text || text.length < query.length) return NodeFilter.FILTER_REJECT;
                 return NodeFilter.FILTER_ACCEPT;
             },
         });
-        const textNodes: Text[] = [];
-        while (walker.nextNode()) textNodes.push(walker.currentNode as Text);
-        for (const node of textNodes) {
-            if (state.matches.length >= MAX_FIND_MATCHES) break;
+        const limit = Math.max(0, MAX_FIND_MATCHES - state.matches.length);
+        const hiddenCache = new WeakMap<Element, boolean>();
+        let candidateMatches = 0;
+        let currentNode = walker.nextNode() as Text | null;
+        while (currentNode && candidateMatches < limit) {
+            const node = currentNode;
+            currentNode = walker.nextNode() as Text | null;
             const text = node.nodeValue ?? "";
             const found: Array<{ index: number; length: number }> = [];
             regex.lastIndex = 0;
@@ -740,24 +1021,18 @@ function install(): void {
             while ((match = regex.exec(text)) !== null) {
                 if (match[0].length === 0) break;
                 found.push({ index: match.index, length: match[0].length });
-                if (found.length + state.matches.length >= MAX_FIND_MATCHES) break;
+                if (found.length + candidateMatches >= limit) break;
             }
             if (found.length === 0) continue;
-            let working: Text = node;
-            const local: HTMLElement[] = [];
-            for (let i = found.length - 1; i >= 0; i--) {
-                const { index, length } = found[i];
-                const matchNode = working.splitText(index);
-                if ((matchNode.nodeValue?.length ?? 0) > length) matchNode.splitText(length);
-                const mark = document.createElement("span");
-                mark.className = "elytra-find-match";
-                mark.setAttribute("data-elytra-find", "");
-                matchNode.parentNode?.replaceChild(mark, matchNode);
-                mark.appendChild(matchNode);
-                local.push(mark);
+            if (!isTextNodeVisible(node, hiddenCache)) continue;
+            const link = (node.parentElement?.closest(FIND_LINK_SELECTOR) as HTMLElement | null) ?? null;
+            for (const { index, length } of found) {
+                const range = document.createRange();
+                range.setStart(node, index);
+                range.setEnd(node, index + length);
+                state.matches.push({ range, link });
             }
-            local.reverse();
-            state.matches.push(...local);
+            candidateMatches += found.length;
         }
     }
 
@@ -769,7 +1044,10 @@ function install(): void {
         if (query.length > 0) wrapFindMatches(state, query);
         updateFindIndex(state);
         if (state.matches.length > 0) setActiveFind(state, 0);
-        else updateFindCount(state);
+        else {
+            updateFindCount(state);
+            updateFindFocus(state);
+        }
         refreshStatus();
     }
 
@@ -794,24 +1072,70 @@ function install(): void {
         count.textContent = "0/0";
         const hint = document.createElement("span");
         hint.className = "elytra-find-hint";
-        hint.textContent = "Enter open/next · Shift-Enter prev · Esc close";
+        hint.textContent = "Enter lock · Esc cancel";
         bar.append(prefix, input, count, hint);
         bar.addEventListener("click", event => event.stopPropagation());
         // Keep typed query keys out of site keydown shortcuts while leaving text input untouched.
         bar.addEventListener("keydown", event => event.stopPropagation());
-        input.addEventListener("input", () => updateFindQuery(input.value));
+        input.addEventListener("input", () => {
+            clearFindInputTimer();
+            if (findHeavy) {
+                findInputTimer = window.setTimeout(() => {
+                    findInputTimer = 0;
+                    if (findState && findState.input === input) updateFindQuery(input.value);
+                }, 70);
+                return;
+            }
+            updateFindQuery(input.value);
+        });
         const index = document.createElement("div");
         index.id = "elytra-find-index";
         index.className = "elytra-find-index--hidden";
         index.setAttribute("aria-hidden", "true");
-        document.documentElement.append(bar, index);
-        findState = { open: false, query: "", matches: [], active: -1, bar, input, count, index, ticks: [] };
+        const focus = document.createElement("div");
+        focus.id = "elytra-find-focus";
+        focus.className = "elytra-find-focus--hidden";
+        focus.setAttribute("aria-hidden", "true");
+        const crosshair = document.createElement("div");
+        crosshair.id = "elytra-find-crosshair";
+        crosshair.className = "elytra-find-crosshair--hidden";
+        crosshair.setAttribute("aria-hidden", "true");
+        for (const side of ["top", "bottom", "left", "right"]) {
+            const ray = document.createElement("span");
+            ray.className = `elytra-find-ray elytra-find-ray--${side}`;
+            crosshair.appendChild(ray);
+        }
+        const linkBadge = document.createElement("div");
+        linkBadge.id = "elytra-find-link-badge";
+        linkBadge.className = "elytra-find-link-badge--hidden";
+        linkBadge.setAttribute("aria-hidden", "true");
+        linkBadge.textContent = "↗";
+        document.documentElement.append(bar, index, focus, crosshair, linkBadge);
+        findState = {
+            open: false,
+            query: "",
+            matches: [],
+            active: -1,
+            bar,
+            input,
+            count,
+            index,
+            ticks: [],
+            focus,
+            crosshair,
+            linkBadge,
+        };
         return findState;
     }
 
     function openFind(): void {
         refreshAccessState();
         if (!isActive()) return;
+        clearFindInputTimer();
+        findHeavy = (document.body?.getElementsByTagName("*").length ?? 0) > 1500;
+        if (!findState) findEditSnapshot = null;
+        else if (!findState.open && findState.matches.length > 0)
+            findEditSnapshot = { query: findState.query, active: findState.active };
         const state = ensureFindBar();
         state.open = true;
         state.bar.classList.remove("elytra-find--hidden");
@@ -829,13 +1153,55 @@ function install(): void {
         state.input.blur();
     }
 
+    function commitFind(): void {
+        const state = findState;
+        if (!state || state.matches.length === 0) return;
+        findEditSnapshot = null;
+        closeFindBar();
+        updateFindFocus(state);
+        refreshStatus();
+    }
+
+    function restoreFindSnapshot(snapshot: FindEditSnapshot): void {
+        const state = findState;
+        if (!state) return;
+        closeFindBar();
+        clearFindMarks(state);
+        state.query = snapshot.query;
+        state.input.value = snapshot.query;
+        if (snapshot.query.length > 0) wrapFindMatches(state, snapshot.query);
+        updateFindIndex(state);
+        if (state.matches.length === 0) {
+            clearFind();
+            return;
+        }
+        setActiveFind(state, Math.min(Math.max(snapshot.active, 0), state.matches.length - 1));
+        refreshStatus();
+    }
+
+    function cancelFindEdit(): void {
+        clearFindInputTimer();
+        const snapshot = findEditSnapshot;
+        findEditSnapshot = null;
+        if (snapshot) {
+            restoreFindSnapshot(snapshot);
+            return;
+        }
+        clearFind();
+    }
+
     function removeFind(): void {
         const state = findState;
         if (!state) return;
+        clearFindInputTimer();
         clearFindMarks(state);
         state.index.remove();
+        state.focus.remove();
+        state.crosshair.remove();
+        state.linkBadge.remove();
         state.bar.remove();
         findState = null;
+        findEditSnapshot = null;
     }
 
     function clearFind(): void {
@@ -853,38 +1219,29 @@ function install(): void {
         refreshStatus();
     }
 
+    function clearFindInputTimer(): void {
+        clearTimeout(findInputTimer);
+        findInputTimer = 0;
+    }
+
+    function flushDeferredFindInput(): void {
+        if (!findInputTimer) return;
+        clearFindInputTimer();
+        if (findState) updateFindQuery(findState.input.value);
+    }
+
     function handleFindKey(event: KeyboardEvent): void {
         const state = findState;
         if (!state || document.activeElement !== state.input) return;
         if (event.key === "Escape" && !event.ctrlKey && !event.altKey && !event.metaKey) {
             consume(event);
-            if (state.matches.length === 0) clearFind();
-            else {
-                closeFindBar();
-                refreshStatus();
-            }
+            cancelFindEdit();
             return;
         }
         if (event.key === "Enter" && !event.ctrlKey && !event.altKey && !event.metaKey) {
             consume(event);
-            if (state.matches.length === 0) return;
-            if (!event.shiftKey) {
-                const link = activeFindLink();
-                if (link) {
-                    activateFindLink(link);
-                    return;
-                }
-            }
-            closeFindBar();
-            const delta = event.shiftKey ? -1 : 1;
-            const next =
-                state.active >= 0
-                    ? (state.active + delta + state.matches.length) % state.matches.length
-                    : delta > 0
-                      ? 0
-                      : state.matches.length - 1;
-            setActiveFind(state, next);
-            refreshStatus();
+            flushDeferredFindInput();
+            if (state.matches.length > 0) commitFind();
         }
     }
 
@@ -899,10 +1256,11 @@ function install(): void {
             !event.ctrlKey &&
             !event.altKey &&
             !event.metaKey &&
-            isRawEnabled()
+            enabled
         ) {
             consume(event);
-            setPaused(!paused);
+            if (matchedPattern !== null) setIgnoredOverride(!ignoredOverride);
+            else setPaused(!paused);
             return;
         }
 
@@ -935,25 +1293,25 @@ function install(): void {
             const lower = key.toLowerCase();
             if (lower === "d") {
                 consume(event);
-                window.scrollBy(0, innerHeight * 0.5);
+                scrollByOffset(0, innerHeight * 0.5);
                 refreshStatusSoon();
                 return;
             }
             if (lower === "u") {
                 consume(event);
-                window.scrollBy(0, -innerHeight * 0.5);
+                scrollByOffset(0, -innerHeight * 0.5);
                 refreshStatusSoon();
                 return;
             }
             if (lower === "f") {
                 consume(event);
-                window.scrollBy(0, innerHeight * 0.9);
+                scrollByOffset(0, innerHeight * 0.9);
                 refreshStatusSoon();
                 return;
             }
             if (lower === "b") {
                 consume(event);
-                window.scrollBy(0, -innerHeight * 0.9);
+                scrollByOffset(0, -innerHeight * 0.9);
                 refreshStatusSoon();
                 return;
             }
@@ -963,7 +1321,8 @@ function install(): void {
 
         if (key === "Escape" && findState) {
             consume(event);
-            clearFind();
+            if (findState.open) cancelFindEdit();
+            else clearFind();
             return;
         }
         if (key === "/" && !event.shiftKey) {
@@ -971,7 +1330,7 @@ function install(): void {
             openFind();
             return;
         }
-        if (findState && findState.matches.length > 0) {
+        if (findState && !findState.open && findState.matches.length > 0) {
             if (key === "n" && !event.shiftKey) {
                 consume(event);
                 jumpFind(1);
@@ -988,7 +1347,7 @@ function install(): void {
             clearPrefix();
             consume(event);
             if (key === "g") {
-                window.scrollTo(0, 0);
+                scrollToTop();
                 refreshStatusSoon();
                 return;
             }
@@ -1008,13 +1367,11 @@ function install(): void {
             return;
         }
 
-        if (findState && findState.matches.length > 0 && key === "Enter" && !event.shiftKey) {
+        if (findState && !findState.open && findState.matches.length > 0 && key === "Enter") {
+            consume(event);
             const link = activeFindLink();
-            if (link) {
-                consume(event);
-                activateFindLink(link);
-                return;
-            }
+            if (link) activateFindLink(link);
+            return;
         }
 
         if (key === "g" && !event.shiftKey) {
@@ -1030,21 +1387,21 @@ function install(): void {
         switch (key) {
             case "j":
                 consume(event);
-                window.scrollBy(0, 70);
+                scrollByOffset(0, 70);
                 refreshStatusSoon();
                 break;
             case "k":
                 consume(event);
-                window.scrollBy(0, -70);
+                scrollByOffset(0, -70);
                 refreshStatusSoon();
                 break;
             case "h":
                 consume(event);
-                window.scrollBy(-70, 0);
+                scrollByOffset(-70, 0);
                 break;
             case "l":
                 consume(event);
-                window.scrollBy(70, 0);
+                scrollByOffset(70, 0);
                 break;
             case "G":
                 if (keymap.bottom === "G") {
@@ -1081,10 +1438,25 @@ function install(): void {
     }
 
     window.addEventListener("keydown", onKeyDown, true);
-    window.addEventListener("scroll", refreshStatusSoon, true);
+    window.addEventListener(
+        "scroll",
+        () => {
+            if (findState && !findFocusFrame) {
+                findFocusFrame = requestAnimationFrame(() => {
+                    findFocusFrame = 0;
+                    if (findState) updateFindFocus(findState);
+                });
+            }
+            refreshStatusSoon();
+        },
+        true
+    );
     window.addEventListener("resize", refreshStatusSoon);
     window.addEventListener("resize", () => {
-        if (findState) updateFindIndex(findState);
+        if (findState) {
+            updateFindIndex(findState);
+            updateFindFocus(findState);
+        }
     });
     window.addEventListener("popstate", refreshStatusSoon);
     window.addEventListener("hashchange", refreshStatusSoon);
@@ -1093,7 +1465,7 @@ function install(): void {
         event => {
             const target = event.target;
             if (hintState && target instanceof Element && isEditable(target)) exitHints();
-            if (findState && findState.open && target !== findState.input) closeFindBar();
+            if (findState && findState.open && target !== findState.input) cancelFindEdit();
             refreshStatus();
         },
         true
@@ -1102,7 +1474,7 @@ function install(): void {
     window.addEventListener("blur", () => {
         clearPrefix();
         if (hintState) removeHints();
-        if (findState && findState.open) closeFindBar();
+        if (findState && findState.open) cancelFindEdit();
         refreshStatus();
     });
     ensureStatusBar();

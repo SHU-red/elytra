@@ -1,11 +1,12 @@
 {
     "manifest_version": 2,
     "name": "elytra",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "description": "Helix-inspired modal keyboard navigation for the Ladybird browser.",
     "browser_specific_settings": {
         "gecko": {
-            "id": "elytra@shured.dev"
+            "id": "elytra@shured.dev",
+            "update_url": "https://github.com/SHU-red/elytra/releases/latest/download/updates.json"
         }
     },
     "permissions": ["<all_urls>", "storage", "tabs"],

@@ -42,6 +42,12 @@ try {
         url: `${server.baseUrl}/helix-test.html`,
     });
     ok = summarize("helix", helix.output) && ok;
+    const scroll = await runText(ladybird, {
+        extDir: stage.dir,
+        profileDir: helixProfile.dir,
+        url: `${server.baseUrl}/internal-scroll.html`,
+    });
+    ok = summarize("scroll", scroll.output) && ok;
 } finally {
     await helixProfile?.cleanup();
 }
