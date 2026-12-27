@@ -277,6 +277,33 @@
             );
             press("Escape");
 
+            // Repeated cards whose group extends below the viewport should still hint visible cards.
+            const tiles = document.createElement("div");
+            tiles.className = "tiles";
+            for (let i = 1; i <= 4; ++i) {
+                const tile = document.createElement("div");
+                tile.className = "tile";
+                tile.innerHTML = `<div class="tile-name">Service ${i}</div><div class="tile-sub">Monitoring service</div>`;
+                if (i === 4) tile.style.marginTop = "4000px";
+                tiles.append(tile);
+            }
+            document.getElementById("article")?.append(tiles);
+            press("V");
+            const tileRects = Array.from(tiles.children)
+                .slice(0, 3)
+                .map(tile => tile.getBoundingClientRect());
+            const tileBadges = badges().filter(badge => {
+                const r = badge.getBoundingClientRect();
+                return tileRects.some(tile => r.left < tile.right && r.right > tile.left && r.top < tile.bottom && r.bottom > tile.top);
+            });
+            check(
+                "V hints visible repeated cards even when group extends below viewport",
+                tileBadges.length >= 3,
+                `tileBadges=${tileBadges.length} badges=${badges().length}`
+            );
+            press("Escape");
+            tiles.remove();
+
             check("no unhandled page keydowns", pageKeydowns === 0, `pageKeydowns=${pageKeydowns}`);
             finish();
         }
