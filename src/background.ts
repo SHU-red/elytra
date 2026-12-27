@@ -132,9 +132,8 @@ async function runTabAction(action: TabAction, windowId: number | undefined): Pr
 }
 
 async function runGoHome(newTab: boolean): Promise<{ ok: boolean; error?: string; id?: number }> {
-    // Current-tab home is handled by the content script navigating directly to the extension
-    // newtab page. A new-tab home opens without a URL so Ladybird applies the extension
-    // newtab override (or a user-configured new-tab page).
+    // Current-tab home is handled by the content script navigating to about:newtab.
+    // A new-tab home opens without a URL so Ladybird uses its configured start page.
     if (!newTab) return { ok: false, error: "current-tab home uses page navigation" };
     const created = await browser.tabs.create({ active: true });
     return { ok: true, id: created.id };

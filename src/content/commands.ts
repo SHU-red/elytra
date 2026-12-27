@@ -5,7 +5,7 @@ export interface NavigationTarget {
     url: string;
 }
 
-export const START_PAGE_PATH = "newtab.html";
+export const START_PAGE_URL = "about:newtab";
 
 export interface ParsedCommand {
     name: string;
@@ -46,7 +46,7 @@ export const COMMAND_SPECS: readonly CommandSpec[] = [
     { name: "ignore", usage: "[pattern]", description: "Add an ignore pattern, or open ignored-site settings." },
     { name: "set", usage: "keymap|enabled <value>", description: "Change a setting: keymap or enabled." },
     { name: "help", usage: "", description: "Open the in-page keybind help." },
-    { name: "home", usage: "[new]", description: "Open the elytra start page, or a new tab." },
+    { name: "home", usage: "[new]", description: "Open the browser start page, or a new tab." },
 ];
 
 const SEARCH_BASE = "https://duckduckgo.com/?q=";

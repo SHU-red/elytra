@@ -16,7 +16,7 @@ import {
     markdownLink,
     parseCommand,
     resolveInput,
-    START_PAGE_PATH,
+    START_PAGE_URL,
     type CommandCandidate,
     type NavigationTarget,
 } from "./commands";
@@ -608,7 +608,7 @@ function install(): void {
     function goHome(newTab: boolean): void {
         if (!newTab) {
             try {
-                location.assign(browser.runtime.getURL(START_PAGE_PATH));
+                location.assign(START_PAGE_URL);
                 return;
             } catch (error) {
                 console.error("elytra: goHome failed", error);
@@ -890,9 +890,7 @@ function install(): void {
         status.preset.textContent = keymap.label;
         status.preset.title = presetTitle();
         refreshSiteControl();
-        const title = document.documentElement.hasAttribute("data-elytra-start")
-            ? "newtab"
-            : `${location.host}${location.pathname}`;
+        const title = `${location.host}${location.pathname}`;
         if (title !== lastTitle) {
             lastTitle = title;
             status.title.textContent = title;
@@ -2344,7 +2342,7 @@ function install(): void {
             prefix.textContent = newTab ? "O" : "o";
             input.placeholder = "URL or search";
             input.setAttribute("aria-label", "Open URL or search");
-            if (!document.documentElement.hasAttribute("data-elytra-start")) input.value = location.href;
+            input.value = location.href;
         }
         bar.append(prefix, input, hint);
         bar.addEventListener("click", event => event.stopPropagation());

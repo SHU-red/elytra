@@ -14,7 +14,7 @@ const built = await build({
 });
 const moduleCode = built.outputFiles[0].text;
 const mod = await import(`data:text/javascript;base64,${Buffer.from(moduleCode).toString("base64")}`);
-const { resolveInput, goUpUrl, goRootUrl, markdownLink, parseCommand, commandCompletion, START_PAGE_PATH } = mod;
+const { resolveInput, goUpUrl, goRootUrl, markdownLink, parseCommand, commandCompletion, START_PAGE_URL } = mod;
 
 let passed = 0;
 let failed = 0;
@@ -93,7 +93,7 @@ check(
     ["enabled"]
 );
 check("command completion returns null for unknown commands", commandCompletion("zzz"), null);
-check("start page path targets extension newtab override", START_PAGE_PATH, "newtab.html");
+check("start page URL targets Ladybird start page", START_PAGE_URL, "about:newtab");
 check("command completion includes home", commandCompletion("ho")?.candidates.map(candidate => candidate.value), ["home"]);
 check(
     "command completion fuzzy matches command names",
