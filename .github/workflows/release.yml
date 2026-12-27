@@ -18,6 +18,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -60,8 +62,12 @@ jobs:
             exit 1
           fi
           ZIP="dist/elytra-${VERSION}.zip"
+          PREV=$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)
+          RANGE="${PREV:+${PREV}..}${TAG}"
+          NOTES=$(printf 'Ready-to-install WebExtension zip for Ladybird 2026.52+. Install via about:extensions → Install or update from file.\n\n## Changes\n'; git log --no-merges --reverse --pretty=format:'- %s' "$RANGE")
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" "$ZIP" dist/elytra.zip dist/updates.json --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes "$NOTES"
           else
-            gh release create "$TAG" "$ZIP" dist/elytra.zip dist/updates.json --repo "$GITHUB_REPOSITORY" --title "elytra ${VERSION}" --notes "Ready-to-install WebExtension zip for Ladybird 2026.52+. Install via about:extensions → Install or update from file."
+            gh release create "$TAG" "$ZIP" dist/elytra.zip dist/updates.json --repo "$GITHUB_REPOSITORY" --title "elytra ${VERSION}" --notes "$NOTES"
           fi
