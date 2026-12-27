@@ -103,7 +103,7 @@
             check("status preset is vim", statusPreset() === "vim", statusPreset());
             const presetEl = document.querySelector("#elytra-status .elytra-status-preset");
             presetEl?.click();
-            check("clicking status preset switches Vim to Helix", statusPreset() === "helix", statusPreset());
+            check("clicking status preset switches Vim to Helix", statusPreset() === "hx", statusPreset());
             presetEl?.click();
             check("clicking status preset switches Helix back to Vim", statusPreset() === "vim", statusPreset());
             press("g");

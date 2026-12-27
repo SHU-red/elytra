@@ -9,6 +9,7 @@ import {
     markdownLink,
     parseCommand,
     resolveInput,
+    START_PAGE_URL,
     type CommandCandidate,
     type NavigationTarget,
 } from "./commands";
@@ -537,6 +538,33 @@ function install(): void {
             .catch(() => flashStatusNote("open failed"));
     }
 
+    function goHome(newTab: boolean): void {
+        if (!newTab) {
+            try {
+                location.assign(START_PAGE_URL);
+                return;
+            } catch (error) {
+                console.error("elytra: goHome failed", error);
+                flashStatusNote("home failed");
+                return;
+            }
+        }
+        browser.runtime
+            .sendMessage({ type: "elytra:goHome", newTab: true })
+            .then(
+                response => {
+                    const result = response as { ok?: boolean; error?: string } | undefined;
+                    if (result?.ok) return;
+                    flashStatusNote(result?.error ? `home: ${result.error}` : "home failed");
+                },
+                error => {
+                    console.error("elytra: goHome failed", error);
+                    flashStatusNote("home failed");
+                }
+            )
+            .catch(() => flashStatusNote("home failed"));
+    }
+
     function navigateTarget(target: NavigationTarget, newTab: boolean): void {
         navigateUrl(target.url, newTab);
     }
@@ -698,9 +726,6 @@ function install(): void {
                 console.error("elytra: could not save keymap", error);
             });
         });
-        const separator = document.createElement("span");
-        separator.className = "elytra-status-sep";
-        separator.textContent = "│";
         const title = document.createElement("span");
         title.className = "elytra-status-title elytra-status-action";
         title.title = "Copy page URL";
@@ -735,7 +760,7 @@ function install(): void {
             }
             openFind();
         });
-        root.append(mode, brand, preset, separator, title, spacer, site, findButton, info);
+        root.append(mode, title, spacer, site, findButton, info, brand, preset);
         rootElement.appendChild(root);
         status = { root, mode, preset, title, site, findButton, info };
         refreshStatus();
@@ -851,7 +876,7 @@ function install(): void {
             info = scrollLabel();
         }
         if (mode === "normal") {
-            if (prefix === "g") info = "goto: g top · e bottom · i input · w hints · t/T tab · 0/$ first/last · u/U url · ? help";
+            if (prefix === "g") info = "goto: g top · e bottom · i input · w hints · h/H home · t/T tab · 0/$ first/last · u/U url · ? help";
             else if (prefix === "y") info = "yank: y url · t title · m markdown · s selection · f link · F md link";
             else if (prefix === "m") info = "mark: press a-z";
             else if (prefix === "'") info = "jump: press a-z mark · ' last";
@@ -1901,6 +1926,11 @@ function install(): void {
                 saveIgnoredPatterns([...ignoredPatterns, args]);
                 flashStatusNote("ignored pattern added");
                 break;
+            case "home": {
+                const target = args.toLowerCase();
+                goHome(target === "new" || target === "tab");
+                break;
+            }
             case "help":
                 openHelp();
                 break;
@@ -1962,7 +1992,8 @@ function install(): void {
             const kind = prompt.kind;
             const newTab = prompt.newTab;
             closeCommandPrompt();
-            if (raw.trim().startsWith(":") || kind === "command") executeCommandLine(raw);
+            if (kind === "url" && !raw.trim()) goHome(newTab);
+            else if (raw.trim().startsWith(":") || kind === "command") executeCommandLine(raw);
             else navigateFromInput(raw, newTab);
             refreshStatus();
         }
@@ -2002,7 +2033,7 @@ function install(): void {
         root.appendChild(heading);
         const rows: Array<[string, string]> = [
             ["selection", "v block hints · y copy · Y copy link · Enter open · * search selection"],
-            ["command", "o URL · O new tab · : command · :help · gu / gU path up / root"],
+            ["command", "o URL · O new tab · : command · :help · gu / gU up / root · gh home"],
             ["yank", "yy url · yt title · ym markdown · ys selection · yf link · yF markdown link"],
             ["clipboard", "p open clipboard URL · P open in new tab · Esc cancel"],
             ["search", "/ forward · ? backward · n / N matches · zz / zt / zb align active match"],
@@ -2223,6 +2254,14 @@ function install(): void {
             }
             if (key === "i") {
                 focusFirstField();
+                return;
+            }
+            if (key === "h") {
+                goHome(false);
+                return;
+            }
+            if (key === "H") {
+                goHome(true);
                 return;
             }
             if (key === "w" && keymap.hintAlias === "gw") {

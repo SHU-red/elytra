@@ -1,10 +1,10 @@
 // Background relay: opens a hint target in a background tab on request from the content script.
 // MV2 persistent background page: Ladybird 2026.52 rejects MV3 service-worker-only backgrounds.
-
 type OpenBackgroundTabMessage = { type: "elytra:openBackgroundTab"; url: string };
 type OpenTabMessage = { type: "elytra:openTab"; url: string };
 type TabAction = "new" | "close" | "reopen" | "next" | "prev" | "first" | "last";
 type TabActionMessage = { type: "elytra:tabAction"; action: TabAction };
+type GoHomeMessage = { type: "elytra:goHome"; newTab: boolean };
 type OpenOptionsMessage = { type: "elytra:openOptions" };
 
 const TAB_ACTIONS: Readonly<Record<string, true>> = {
@@ -22,6 +22,12 @@ function isOpenTabMessage(value: unknown): value is OpenTabMessage {
     if (typeof value !== "object" || value === null) return false;
     const message = value as { type?: unknown; url?: unknown };
     return message.type === "elytra:openTab" && typeof message.url === "string";
+}
+
+function isGoHomeMessage(value: unknown): value is GoHomeMessage {
+    if (typeof value !== "object" || value === null) return false;
+    const message = value as { type?: unknown; newTab?: unknown };
+    return message.type === "elytra:goHome" && typeof message.newTab === "boolean";
 }
 
 function isTabActionMessage(value: unknown): value is TabActionMessage {
@@ -78,6 +84,15 @@ async function runTabAction(action: TabAction, windowId: number | undefined): Pr
     return { ok: true };
 }
 
+async function runGoHome(newTab: boolean): Promise<{ ok: boolean; error?: string; id?: number }> {
+    // Current-tab home is handled by direct about:newtab navigation in the content script.
+    // Ladybird's tabs API rejects about:newtab URLs, so a new-tab home opens without a URL
+    // and lets the browser use its configured new-tab/start page and extension override.
+    if (!newTab) return { ok: false, error: "current-tab home uses page navigation" };
+    const created = await browser.tabs.create({ active: true });
+    return { ok: true, id: created.id };
+}
+
 browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (isOpenOptionsMessage(message)) {
         const pending = browser.runtime.openOptionsPage
@@ -100,6 +115,13 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (isTabActionMessage(message)) {
         const senderWindow = (sender as { tab?: { windowId?: number } } | undefined)?.tab?.windowId;
         runTabAction(message.action, senderWindow).then(
+            result => sendResponse(result),
+            (error: unknown) => sendResponse({ ok: false, error: error instanceof Error ? error.message : String(error) })
+        );
+        return true;
+    }
+    if (isGoHomeMessage(message)) {
+        runGoHome(message.newTab).then(
             result => sendResponse(result),
             (error: unknown) => sendResponse({ ok: false, error: error instanceof Error ? error.message : String(error) })
         );

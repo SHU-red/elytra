@@ -5,6 +5,8 @@ export interface NavigationTarget {
     url: string;
 }
 
+export const START_PAGE_URL = "about:newtab";
+
 export interface ParsedCommand {
     name: string;
     args: string;
@@ -41,6 +43,7 @@ export const COMMAND_SPECS: readonly CommandSpec[] = [
     { name: "ignore", usage: "[pattern]" },
     { name: "set", usage: "keymap|enabled <value>" },
     { name: "help", usage: "" },
+    { name: "home", usage: "[new]" },
 ];
 
 const SEARCH_BASE = "https://duckduckgo.com/?q=";

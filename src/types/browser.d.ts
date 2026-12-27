@@ -38,7 +38,7 @@ interface ElytraTab {
 interface ElytraTabs {
     create(properties: { url?: string; active?: boolean }): Promise<ElytraTab>;
     query(queryInfo: { windowId?: number; currentWindow?: boolean }): Promise<ElytraTab[]>;
-    update(tabId: number, properties: { active?: boolean }): Promise<ElytraTab>;
+    update(tabId: number, properties: { active?: boolean; url?: string }): Promise<ElytraTab>;
     remove(tabId: number): Promise<void>;
 }
 

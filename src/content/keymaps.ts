@@ -20,7 +20,7 @@ export const DEFAULT_KEYMAP: KeymapId = "helix";
 export const KEYMAPS: Readonly<Record<KeymapId, Readonly<KeymapPreset>>> = Object.freeze({
     helix: Object.freeze({
         id: "helix",
-        label: "helix",
+        label: "hx",
         title: "Helix",
         bottom: "ge",
         hintAlias: "gw",

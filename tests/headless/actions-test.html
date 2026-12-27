@@ -457,6 +457,19 @@
             );
             press("Escape");
 
+            press("g");
+            check(
+                "goto prefix advertises home",
+                statusMode() === "NOR" && statusInfo().includes("h/H home"),
+                `mode=${statusMode()} info=${statusInfo()}`
+            );
+            const cancelGoto = press("x");
+            check(
+                "unused goto key cancels the prefix without closing a tab",
+                cancelGoto.defaultPrevented && statusMode() === "NOR",
+                `prevented=${cancelGoto.defaultPrevented} mode=${statusMode()}`
+            );
+
             const keysBeforeEnd = pageKeydowns;
             check("no unhandled page keydowns", keysBeforeEnd === 0, `pageKeydowns=${keysBeforeEnd}`);
             finish();

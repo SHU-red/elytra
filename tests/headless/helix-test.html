@@ -128,7 +128,7 @@
         (() => {
             check("statusbar exists", Boolean(document.getElementById("elytra-status")));
             check("statusbar initial mode", statusMode() === "NOR", statusMode());
-            check("statusbar default keymap preset", statusPreset() === "helix", statusPreset());
+            check("statusbar default keymap preset", statusPreset() === "hx", statusPreset());
             check("statusbar initial scroll", statusInfo() === "top", statusInfo());
 
             const presetEl = document.querySelector("#elytra-status .elytra-status-preset");
@@ -140,7 +140,7 @@
             presetEl?.click();
             check("clicking status preset switches Helix to Vim", statusPreset() === "vim", statusPreset());
             presetEl?.click();
-            check("clicking status preset switches Vim to Helix", statusPreset() === "helix", statusPreset());
+            check("clicking status preset switches Vim to Helix", statusPreset() === "hx", statusPreset());
 
             press("f");
             const labels = badges().map(badge => badge.textContent);
@@ -269,12 +269,19 @@
                 controls.every(([, el]) => el && getComputedStyle(el).pointerEvents === "auto" && Boolean(el.title)),
                 controls.map(([name, el]) => `${name}:${el ? getComputedStyle(el).pointerEvents : "missing"}`).join(" ")
             );
+            const infoRect = infoEl?.getBoundingClientRect();
+            const brandRect = brandEl?.getBoundingClientRect();
+            const presetRect = presetEl?.getBoundingClientRect();
             check(
-                "settings button is removed; brand opens settings",
+                "settings button is removed; brand and preset sit on the right",
                 !document.querySelector("#elytra-status .elytra-status-settings") &&
                     brandEl?.textContent === "elytra" &&
-                    brandEl?.title === "Open elytra settings",
-                `${brandEl?.textContent ?? "missing"} | ${brandEl?.title ?? "missing"}`
+                    brandEl?.title === "Open elytra settings" &&
+                    presetEl?.textContent === statusPreset() &&
+                    Boolean(infoRect && brandRect && presetRect) &&
+                    brandRect.left >= infoRect.right &&
+                    presetRect.left > brandRect.left,
+                `brand=${brandRect?.left} infoRight=${infoRect?.right} preset=${presetRect?.left} presetText=${presetEl?.textContent}`
             );
 
             press("Escape", { shift: true });
