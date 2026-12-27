@@ -23,6 +23,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: node tests/commands.test.mjs
       - run: node tests/pattern.test.mjs
       - run: npm run package
       - name: Prepare release assets

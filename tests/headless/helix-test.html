@@ -255,14 +255,12 @@
             const siteEl = document.querySelector("#elytra-status .elytra-status-site");
             const findBtnEl = document.querySelector("#elytra-status .elytra-status-find");
             const infoEl = document.querySelector("#elytra-status .elytra-status-info");
-            const settingsEl = document.querySelector("#elytra-status .elytra-status-settings");
             const controls = [
                 ["mode", modeEl],
                 ["brand", brandEl],
                 ["title", titleEl],
                 ["site", siteEl],
                 ["find", findBtnEl],
-                ["settings", settingsEl],
                 ["info", infoEl],
             ];
             check(
@@ -271,9 +269,11 @@
                 controls.map(([name, el]) => `${name}:${el ? getComputedStyle(el).pointerEvents : "missing"}`).join(" ")
             );
             check(
-                "settings button is labelled and opens settings",
-                settingsEl?.textContent === "settings" && settingsEl?.title === "Open elytra settings",
-                `${settingsEl?.textContent ?? "missing"} | ${settingsEl?.title ?? "missing"}`
+                "settings button is removed; brand opens settings",
+                !document.querySelector("#elytra-status .elytra-status-settings") &&
+                    brandEl?.textContent === "elytra" &&
+                    brandEl?.title === "Open elytra settings",
+                `${brandEl?.textContent ?? "missing"} | ${brandEl?.title ?? "missing"}`
             );
 
             press("Escape", { shift: true });

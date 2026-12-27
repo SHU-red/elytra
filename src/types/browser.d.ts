@@ -27,8 +27,19 @@ interface ElytraStorage {
     };
 }
 
+interface ElytraTab {
+    id?: number;
+    index?: number;
+    active?: boolean;
+    url?: string;
+    windowId?: number;
+}
+
 interface ElytraTabs {
-    create(properties: { url?: string; active?: boolean }): Promise<{ id?: number }>;
+    create(properties: { url?: string; active?: boolean }): Promise<ElytraTab>;
+    query(queryInfo: { windowId?: number; currentWindow?: boolean }): Promise<ElytraTab[]>;
+    update(tabId: number, properties: { active?: boolean }): Promise<ElytraTab>;
+    remove(tabId: number): Promise<void>;
 }
 
 interface WebExtensionBrowser {

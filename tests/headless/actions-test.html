@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Elytra Modal Actions Test</title>
+    <style>
+        body { position: relative; margin: 24px; font: 16px/1.5 sans-serif; }
+        #bottom-needle { position: absolute; left: 24px; top: 2600px; }
+        .filler { height: 5000px; border-top: 1px dashed #bbb; color: #777; }
+    </style>
+</head>
+<body>
+    <h1 id="block-heading">Heading block</h1>
+    <p id="block-para">Alpha paragraph for selection.</p>
+    <p id="block-link-para">Beta paragraph with a <a id="para-link" href="#jump">linked phrase</a>.</p>
+    <p id="needle-block">needle</p>
+    <p id="needle-second">needle in second paragraph</p>
+    <h2 id="jump">Jump target</h2>
+    <xe-shadow id="shadow-host"></xe-shadow>
+    <div id="bottom-needle">bottom needle</div>
+    <div class="filler">filler</div>
+    <pre id="results"></pre>
+    <script>
+        const shadowHost = document.getElementById("shadow-host");
+        const shadow = shadowHost.attachShadow({ mode: "open" });
+        const shadowBlock = document.createElement("p");
+        shadowBlock.textContent = "Shadow block";
+        const shadowLink = document.createElement("a");
+        shadowLink.id = "shadow-link";
+        shadowLink.href = "#shadow-jump";
+        shadowLink.textContent = "Shadow link";
+        const shadowInput = document.createElement("input");
+        shadowInput.id = "shadow-input";
+        shadowInput.placeholder = "shadow input";
+        const shadowText = document.createElement("span");
+        shadowText.textContent = "shadow marker";
+        shadow.append(shadowBlock, shadowLink, shadowInput, shadowText);
+
+        const lines = [];
+        const results = document.getElementById("results");
+        let pageKeydowns = 0;
+        window.addEventListener("keydown", () => {
+            pageKeydowns += 1;
+        });
+
+        function check(name, condition, detail = "") {
+            lines.push(`${condition ? "PASS" : "FAIL"} ${name}${detail ? `: ${detail}` : ""}`);
+        }
+        function press(key, options = {}) {
+            const event = new KeyboardEvent("keydown", {
+                key,
+                bubbles: true,
+                cancelable: true,
+                shiftKey: Boolean(options.shift),
+                ctrlKey: Boolean(options.ctrl),
+                altKey: Boolean(options.alt),
+                metaKey: Boolean(options.meta),
+            });
+            (options.target ?? window).dispatchEvent(event);
+            return event;
+        }
+        function badges() {
+            return Array.from(document.querySelectorAll("#elytra-hint-layer .elytra-hint"));
+        }
+        function statusMode() {
+            return document.querySelector("#elytra-status .elytra-status-mode")?.textContent ?? "";
+        }
+        function statusInfo() {
+            return document.querySelector("#elytra-status .elytra-status-info")?.textContent ?? "";
+        }
+        function statusPreset() {
+            return document.querySelector("#elytra-status .elytra-status-preset")?.textContent ?? "";
+        }
+        function findInput() {
+            return document.getElementById("elytra-find-input");
+        }
+        function commandInput() {
+            return document.getElementById("elytra-command-input");
+        }
+        const FIND_HIGHLIGHT_NAMES = ["elytra-find", "elytra-find-link", "elytra-find-active", "elytra-find-active-link"];
+        function highlightRanges(name) {
+            const highlight = CSS.highlights.get(name);
+            return highlight ? Array.from(highlight) : [];
+        }
+        function findCount() {
+            return FIND_HIGHLIGHT_NAMES.flatMap(highlightRanges).length;
+        }
+        function activeRange() {
+            return highlightRanges("elytra-find-active")[0] ?? highlightRanges("elytra-find-active-link")[0] ?? null;
+        }
+        function activeTickIndex() {
+            return Array.from(document.querySelectorAll("#elytra-find-index .elytra-find-tick")).findIndex(tick =>
+                tick.classList.contains("elytra-find-tick--active")
+            );
+        }
+        function finish() {
+            const failures = lines.filter(line => line.startsWith("FAIL"));
+            lines.push(failures.length === 0 ? "SUMMARY: ALL PASS" : `SUMMARY: ${failures.length} FAILED`);
+            results.textContent = lines.join("\n");
+        }
+
+        function runTests() {
+            check("statusbar ready", Boolean(document.getElementById("elytra-status")) && statusMode() === "NOR", `${statusMode()} ${statusPreset()}`);
+
+            // Block selection: first candidate is the heading (aa), third is the link paragraph (ca).
+            press("v");
+            check(
+                "v opens block selection hints",
+                badges().length > 3 && statusMode() === "HINT" && statusInfo().includes("select"),
+                `badges=${badges().length} mode=${statusMode()} info=${statusInfo()}`
+            );
+            press("a");
+            press("a");
+            let selection = window.getSelection()?.toString() ?? "";
+            check(
+                "selecting a block selects its text",
+                selection === "Heading block" && statusMode() === "SEL",
+                `selection=${JSON.stringify(selection)} mode=${statusMode()}`
+            );
+            const selCopy = press("y");
+            check(
+                "y copies the active selection",
+                selCopy.defaultPrevented && statusMode() === "SEL",
+                `prevented=${selCopy.defaultPrevented} mode=${statusMode()} info=${statusInfo()}`
+            );
+            press("Escape");
+            check(
+                "escape clears block selection",
+                (window.getSelection()?.toString() ?? "") === "" && statusMode() === "NOR",
+                `selection=${JSON.stringify(window.getSelection()?.toString() ?? "")} mode=${statusMode()}`
+            );
+
+            press("v");
+            press("c");
+            press("a");
+            selection = window.getSelection()?.toString() ?? "";
+            check(
+                "block selection picks the link paragraph",
+                selection.includes("Beta paragraph") && statusMode() === "SEL",
+                `selection=${JSON.stringify(selection)} mode=${statusMode()}`
+            );
+            press("Enter");
+            check(
+                "enter activates the link inside the selected block",
+                location.hash === "#jump" && statusMode() === "NOR",
+                `hash=${location.hash} mode=${statusMode()}`
+            );
+            window.scrollTo(0, 0);
+
+            // Yank prefix + hint actions.
+            const yn = press("y");
+            check(
+                "y starts the yank prefix",
+                yn.defaultPrevented && statusInfo().includes("yank"),
+                `prevented=${yn.defaultPrevented} info=${statusInfo()}`
+            );
+            const yf = press("f");
+            check(
+                "yf opens link yank hints",
+                yf.defaultPrevented && statusMode() === "HINT" && statusInfo().includes("yank link"),
+                `prevented=${yf.defaultPrevented} mode=${statusMode()} info=${statusInfo()}`
+            );
+            press("Escape");
+            check("escape cancels yank hints", statusMode() === "NOR", statusMode());
+
+            const keysBeforeYy = pageKeydowns;
+            press("y");
+            press("y");
+            check(
+                "yy copies the current URL without leaking keys",
+                pageKeydowns === keysBeforeYy && statusMode() === "NOR",
+                `pageKeydowns=${pageKeydowns - keysBeforeYy} info=${statusInfo()}`
+            );
+
+            // Command and URL prompt.
+            press("o");
+            const omni = commandInput();
+            check(
+                "o opens the URL prompt prefilled with the current URL",
+                Boolean(document.getElementById("elytra-command")) &&
+                    Boolean(omni) &&
+                    omni.value === location.href &&
+                    statusMode() === "CMD",
+                `input=${omni?.value ?? "missing"} mode=${statusMode()}`
+            );
+            if (omni) press("Escape", { target: omni });
+            check(
+                "escape closes the URL prompt",
+                !document.getElementById("elytra-command") && statusMode() === "NOR",
+                `bar=${Boolean(document.getElementById("elytra-command"))} mode=${statusMode()}`
+            );
+
+            press("O");
+            const omniNew = commandInput();
+            check(
+                "O opens the URL prompt with the new-tab marker",
+                Boolean(omniNew) &&
+                    document.querySelector("#elytra-command .elytra-command-prefix")?.textContent === "O" &&
+                    omniNew.value === location.href,
+                `prefix=${document.querySelector("#elytra-command .elytra-command-prefix")?.textContent} input=${omniNew?.value ?? "missing"}`
+            );
+            if (omniNew) press("Escape", { target: omniNew });
+
+            press(":");
+            const command = commandInput();
+            if (command) {
+                command.value = "help";
+                press("Enter", { target: command });
+            }
+            const help = document.getElementById("elytra-help");
+            check(
+                ":help opens the in-page keybind help",
+                Boolean(help) &&
+                    statusMode() === "HELP" &&
+                    (help?.textContent ?? "").includes("selection") &&
+                    (help?.textContent ?? "").includes("command"),
+                `help=${Boolean(help)} mode=${statusMode()}`
+            );
+            press("Escape");
+            check(
+                "escape closes help",
+                !document.getElementById("elytra-help") && statusMode() === "NOR",
+                `help=${Boolean(document.getElementById("elytra-help"))} mode=${statusMode()}`
+            );
+
+            press(":");
+            const findCommand = commandInput();
+            if (findCommand) {
+                findCommand.value = "find needle";
+                press("Enter", { target: findCommand });
+            }
+            check(
+                ":find opens the find bar with the query",
+                Boolean(findInput()) &&
+                    findInput()?.value === "needle" &&
+                    findCount() === 3 &&
+                    statusMode() === "FIND",
+                `input=${findInput()?.value ?? "missing"} matches=${findCount()} mode=${statusMode()}`
+            );
+            press("Escape");
+            check("escape clears :find", !document.getElementById("elytra-find") && statusMode() === "NOR", statusMode());
+
+            press("g");
+            press("?");
+            check(
+                "g? opens the in-page help",
+                Boolean(document.getElementById("elytra-help")) && statusMode() === "HELP",
+                `help=${Boolean(document.getElementById("elytra-help"))} mode=${statusMode()}`
+            );
+            press("Escape");
+
+            // Marks and last-position jump.
+            window.scrollTo(0, 500);
+            press("m");
+            press("a");
+            check(
+                "m-a stores a page mark",
+                statusInfo().includes("mark a"),
+                `info=${statusInfo()}`
+            );
+            window.scrollTo(0, 1800);
+            press("'");
+            press("a");
+            check(
+                "apostrophe-a jumps to the mark",
+                Math.abs(window.scrollY - 500) <= 2,
+                `scrollY=${window.scrollY}`
+            );
+            press("'");
+            press("'");
+            check(
+                "apostrophe-apostrophe jumps back",
+                Math.abs(window.scrollY - 1800) <= 2,
+                `scrollY=${window.scrollY}`
+            );
+
+            // Forward search ticks are clickable and switch the active match.
+            window.scrollTo(0, 0);
+            press("/");
+            let input = findInput();
+            if (input) {
+                input.value = "needle";
+                input.dispatchEvent(new Event("input", { bubbles: true }));
+            }
+            const ticks = Array.from(document.querySelectorAll("#elytra-find-index .elytra-find-tick"));
+            check(
+                "search rail ticks are clickable",
+                ticks.length === 3 && ticks.every(tick => getComputedStyle(tick).pointerEvents === "auto"),
+                `ticks=${ticks.length} pointer=${ticks.map(tick => getComputedStyle(tick).pointerEvents).join(",")}`
+            );
+            ticks[1]?.click();
+            check(
+                "clicking a rail tick activates that match",
+                activeTickIndex() === 1 && statusInfo().includes("find 2/3"),
+                `activeTick=${activeTickIndex()} info=${statusInfo()}`
+            );
+            press("Escape");
+
+            // Backward search starts at the last match; n/N follow the search direction.
+            press("?");
+            input = findInput();
+            check(
+                "? opens backward search",
+                Boolean(input) && statusMode() === "FIND" &&
+                    document.querySelector("#elytra-find .elytra-find-prefix")?.textContent === "?",
+                `input=${Boolean(input)} mode=${statusMode()}`
+            );
+            if (input) {
+                input.value = "needle";
+                input.dispatchEvent(new Event("input", { bubbles: true }));
+                check(
+                    "backward search starts at the last match",
+                    findCount() === 3 && activeTickIndex() === 2,
+                    `matches=${findCount()} activeTick=${activeTickIndex()}`
+                );
+                press("Enter", { target: input });
+            }
+            press("n");
+            check(
+                "n moves backward in backward search",
+                activeTickIndex() === 1 && statusInfo().includes("find 2/3"),
+                `activeTick=${activeTickIndex()} info=${statusInfo()}`
+            );
+            press("N");
+            check(
+                "N moves forward in backward search",
+                activeTickIndex() === 2 && statusInfo().includes("find 3/3"),
+                `activeTick=${activeTickIndex()} info=${statusInfo()}`
+            );
+
+            // zz centers the active match.
+            window.scrollTo(0, 0);
+            press("z");
+            press("z");
+            const centered = activeRange()?.getBoundingClientRect();
+            check(
+                "zz centers the active match",
+                Boolean(centered) &&
+                    Math.abs(centered.top + centered.height / 2 - innerHeight / 2) < 140 &&
+                    window.scrollY > 1000,
+                `rect=${centered ? Math.round(centered.top) : "missing"} viewport=${innerHeight} scrollY=${window.scrollY}`
+            );
+            press("Escape");
+
+            // Search selection with *.
+            window.scrollTo(0, 0);
+            press("v");
+            press("d");
+            press("a");
+            check(
+                "selected needle block is active",
+                (window.getSelection()?.toString() ?? "") === "needle" && statusMode() === "SEL",
+                `selection=${JSON.stringify(window.getSelection()?.toString() ?? "")} mode=${statusMode()}`
+            );
+            press("*");
+            check(
+                "* searches the selected text and locks the search",
+                findCount() === 3 && statusMode() === "LOCK" && statusInfo().includes("find"),
+                `matches=${findCount()} mode=${statusMode()} info=${statusInfo()}`
+            );
+            press("Escape");
+            check(
+                "escape clears selection search",
+                findCount() === 0 && statusMode() === "NOR",
+                `matches=${findCount()} mode=${statusMode()}`
+            );
+
+            press("i");
+            check(
+                "i focuses an input inside an open shadow root",
+                shadow.activeElement === shadowInput && statusMode() === "INS",
+                `active=${shadow.activeElement?.id ?? "none"} mode=${statusMode()}`
+            );
+            press("Escape");
+            check(
+                "escape blurs a shadow-root input",
+                shadow.activeElement !== shadowInput && statusMode() === "NOR",
+                `active=${shadow.activeElement?.id ?? "none"} mode=${statusMode()}`
+            );
+
+            press("f");
+            check(
+                "hints include links inside open shadow roots",
+                badges().length === 2,
+                `badges=${badges().length}`
+            );
+            press("Escape");
+
+            press("/");
+            const shadowFindInput = findInput();
+            if (shadowFindInput) {
+                shadowFindInput.value = "shadow marker";
+                shadowFindInput.dispatchEvent(new Event("input", { bubbles: true }));
+            }
+            const shadowActive = activeRange();
+            check(
+                "find searches text inside open shadow roots",
+                findCount() === 1 && shadowActive?.toString() === "shadow marker",
+                `matches=${findCount()} active=${shadowActive?.toString() ?? "missing"}`
+            );
+            press("Escape");
+
+            const keysBeforeEnd = pageKeydowns;
+            check("no unhandled page keydowns", keysBeforeEnd === 0, `pageKeydowns=${keysBeforeEnd}`);
+            finish();
+        }
+
+        const started = Date.now();
+        (function waitForBar() {
+            if (document.getElementById("elytra-status")) {
+                runTests();
+                return;
+            }
+            if (Date.now() - started > 1500) {
+                lines.push("FAIL statusbar never appeared");
+                finish();
+                return;
+            }
+            setTimeout(waitForBar, 25);
+        })();
+    </script>
+</body>
+</html>

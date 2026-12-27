@@ -3,6 +3,14 @@
 // Runs in the extension wrapper world at document_start.
 import { DEFAULT_KEYMAP, KEYMAPS, normalizeKeymap, type KeymapPreset } from "./keymaps";
 import {
+    goRootUrl,
+    goUpUrl,
+    markdownLink,
+    parseCommand,
+    resolveInput,
+    type NavigationTarget,
+} from "./commands";
+import {
     DEFAULT_IGNORED_PATTERNS,
     matchIgnoredPattern,
     normalizeEnabled,
@@ -18,11 +26,39 @@ interface HintItem {
     dead: boolean;
 }
 
+type HintAction = "open" | "background" | "select" | "yank-url" | "yank-markdown";
+
 interface HintState {
-    newTab: boolean;
+    action: HintAction;
     items: HintItem[];
     buffer: string;
     layer: HTMLDivElement;
+}
+
+interface SelectionState {
+    el: HTMLElement;
+    range: Range;
+    text: string;
+    link: HTMLElement | null;
+}
+
+interface CommandPrompt {
+    kind: "url" | "command";
+    bar: HTMLDivElement;
+    input: HTMLInputElement;
+    prefix: HTMLSpanElement;
+    hint: HTMLSpanElement;
+    newTab: boolean;
+}
+
+interface HelpOverlay {
+    root: HTMLDivElement;
+}
+
+interface MarkPosition {
+    scrollTop: number;
+    scrollLeft: number;
+    url: string;
 }
 
 interface FindMatch {
@@ -33,9 +69,11 @@ interface FindMatch {
 interface FindState {
     open: boolean;
     query: string;
+    direction: 1 | -1;
     matches: FindMatch[];
     active: number;
     bar: HTMLDivElement;
+    prefix: HTMLSpanElement;
     input: HTMLInputElement;
     count: HTMLSpanElement;
     index: HTMLDivElement;
@@ -48,6 +86,7 @@ interface FindState {
 interface FindEditSnapshot {
     query: string;
     active: number;
+    direction: 1 | -1;
 }
 
 interface StatusBar {
@@ -57,7 +96,6 @@ interface StatusBar {
     title: HTMLSpanElement;
     site: HTMLSpanElement;
     findButton: HTMLSpanElement;
-    settingsButton: HTMLSpanElement;
     info: HTMLSpanElement;
 }
 
@@ -66,6 +104,9 @@ const PREFIX_TIMEOUT_MS = 1000;
 const MAX_FIND_MATCHES = 1000;
 const HINT_SELECTOR =
     'a[href], button, [role="link"], [role="button"], summary, [onclick], [tabindex]:not([tabindex="-1"])';
+const LINK_SELECTOR = 'a[href], [role="link"]';
+const BLOCK_SELECTOR =
+    "p, li, h1, h2, h3, h4, h5, h6, blockquote, pre, td, th, dt, dd, figcaption";
 const FIND_EXCLUDED_SELECTOR =
     "script, style, noscript, textarea, input, select, option, svg, [contenteditable]:not([contenteditable='false'])";
 const FIND_LINK_SELECTOR = 'a[href], [role="link"]';
@@ -99,7 +140,16 @@ const NON_TEXT_INPUT_TYPES: Readonly<Record<string, true>> = {
     range: true,
     color: true,
 };
-const MODE_LABELS = { normal: "NOR", insert: "INS", hint: "HINT", find: "FIND", off: "OFF" } as const;
+const MODE_LABELS = {
+    normal: "NOR",
+    insert: "INS",
+    hint: "HINT",
+    find: "FIND",
+    select: "SEL",
+    command: "CMD",
+    help: "HELP",
+    off: "OFF",
+} as const;
 
 type Mode = keyof typeof MODE_LABELS;
 
@@ -110,10 +160,15 @@ if (!globalState.__elytraInstalled) {
 }
 
 function install(): void {
-    let prefix: string | null = null;
+    let prefix: "g" | "y" | "m" | "'" | "z" | null = null;
     let prefixTimer = 0;
     let hintState: HintState | null = null;
+    let selectState: SelectionState | null = null;
+    let commandPrompt: CommandPrompt | null = null;
+    let helpOverlay: HelpOverlay | null = null;
     let findState: FindState | null = null;
+    const marks = new Map<string, MarkPosition>();
+    let lastPosition: MarkPosition | null = null;
     let findEditSnapshot: FindEditSnapshot | null = null;
     let findFocusFrame = 0;
     let findInputTimer = 0;
@@ -149,6 +204,48 @@ function install(): void {
         return true;
     }
 
+    function parentAcrossShadow(node: Element): Element | null {
+        if (node.parentElement) return node.parentElement;
+        const root = node.getRootNode();
+        return root instanceof ShadowRoot ? root.host : null;
+    }
+
+    function collectRoots(): Array<Document | ShadowRoot> {
+        const roots: Array<Document | ShadowRoot> = [document];
+        for (let i = 0; i < roots.length; i++) {
+            for (const el of roots[i].querySelectorAll("*")) {
+                if (el.shadowRoot) roots.push(el.shadowRoot);
+            }
+        }
+        return roots;
+    }
+
+    function queryAllDeep<T extends Element>(selector: string): T[] {
+        const found: T[] = [];
+        for (const root of collectRoots()) {
+            found.push(...root.querySelectorAll<T>(selector));
+        }
+        return found;
+    }
+
+    function deepActiveElement(): Element | null {
+        let active: Element | null = document.activeElement;
+        while (active?.shadowRoot?.activeElement) {
+            active = active.shadowRoot.activeElement;
+        }
+        return active;
+    }
+
+    function deepElementFromPoint(x: number, y: number): Element | null {
+        let el = document.elementFromPoint(x, y);
+        while (el?.shadowRoot) {
+            const inner = el.shadowRoot.elementFromPoint(x, y);
+            if (!inner || inner === el) break;
+            el = inner;
+        }
+        return el;
+    }
+
     function consume(event: Event): void {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -160,6 +257,18 @@ function install(): void {
             clearTimeout(prefixTimer);
             prefixTimer = 0;
         }
+    }
+
+    function startPrefix(next: "g" | "y" | "m" | "'" | "z"): void {
+        clearPrefix();
+        clearFlashNote();
+        prefix = next;
+        prefixTimer = window.setTimeout(() => {
+            prefix = null;
+            prefixTimer = 0;
+            refreshStatus();
+        }, PREFIX_TIMEOUT_MS);
+        refreshStatus();
     }
 
     function isScrollableOnAxis(el: Element, axis: "x" | "y"): boolean {
@@ -192,11 +301,11 @@ function install(): void {
                         bestArea = area;
                     }
                 }
-                node = node.parentElement;
+                node = parentAcrossShadow(node);
             }
         };
-        considerPath(document.elementFromPoint(innerWidth / 2, innerHeight / 2));
-        if (!best) considerPath(document.activeElement);
+        considerPath(deepElementFromPoint(innerWidth / 2, innerHeight / 2));
+        if (!best) considerPath(deepActiveElement());
         return best ?? root;
     }
 
@@ -233,6 +342,30 @@ function install(): void {
         return matchedPattern === null || ignoredOverride;
     }
 
+    function clearSelectionState(removeNative = true): void {
+        selectState = null;
+        if (removeNative) {
+            try {
+                window.getSelection()?.removeAllRanges();
+            } catch {}
+        }
+    }
+
+    function closeCommandPrompt(): void {
+        const prompt = commandPrompt;
+        if (!prompt) return;
+        prompt.input.blur();
+        prompt.bar.remove();
+        commandPrompt = null;
+    }
+
+    function closeHelp(): void {
+        const overlay = helpOverlay;
+        if (!overlay) return;
+        overlay.root.remove();
+        helpOverlay = null;
+    }
+
     function refreshAccessState(): void {
         const nextMatch = matchIgnoredPattern(location.href, ignoredPatterns);
         if (nextMatch !== matchedPattern) ignoredOverride = false;
@@ -247,14 +380,20 @@ function install(): void {
             clearPrefix();
             if (hintState) removeHints();
             if (findState) removeFind();
+            clearSelectionState();
+            closeCommandPrompt();
+            closeHelp();
         }
     }
 
     function currentMode(): Mode {
         if (!isActive()) return "off";
+        if (helpOverlay) return "help";
+        if (commandPrompt) return "command";
         if (hintState) return "hint";
+        if (selectState) return "select";
         if (findState && (findState.open || document.activeElement === findState.input)) return "find";
-        if (isEditable(document.activeElement)) return "insert";
+        if (isEditable(deepActiveElement())) return "insert";
         if (findState && findState.matches.length > 0) return "find";
         return "normal";
     }
@@ -288,6 +427,14 @@ function install(): void {
         });
     }
 
+    function clearFlashNote(): void {
+        flashNote = "";
+        if (flashTimer) {
+            clearTimeout(flashTimer);
+            flashTimer = 0;
+        }
+    }
+
     function flashStatusNote(note: string): void {
         flashNote = note;
         if (flashTimer) clearTimeout(flashTimer);
@@ -299,16 +446,153 @@ function install(): void {
         refreshStatus();
     }
 
-    function copyPageUrl(): void {
-        const finish = (ok: boolean): void => flashStatusNote(ok ? "copied url" : "copy failed");
+    function copyWithFallback(text: string): boolean {
+        const selection = window.getSelection();
+        const saved = selection && selection.rangeCount > 0 ? selection.getRangeAt(0).cloneRange() : null;
+        const area = document.createElement("textarea");
+        area.value = text;
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        area.style.pointerEvents = "none";
+        document.documentElement.appendChild(area);
+        area.focus();
+        area.select();
+        let ok = false;
+        try {
+            ok = document.execCommand("copy");
+        } catch {}
+        area.remove();
+        if (saved && selection) {
+            selection.removeAllRanges();
+            selection.addRange(saved);
+        }
+        return ok;
+    }
+
+    function copyText(text: string, note: string): void {
+        if (!text) {
+            flashStatusNote("nothing to copy");
+            return;
+        }
+        const finish = (ok: boolean): void => flashStatusNote(ok ? note : "copy failed");
         if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-            navigator.clipboard.writeText(location.href).then(
+            navigator.clipboard.writeText(text).then(
                 () => finish(true),
-                () => finish(false)
+                () => finish(copyWithFallback(text))
             );
             return;
         }
-        finish(false);
+        finish(copyWithFallback(text));
+    }
+
+    function copyPageUrl(): void {
+        copyText(location.href, "copied url");
+    }
+
+    function copyPageTitle(): void {
+        copyText(document.title, "copied title");
+    }
+
+    function copyPageMarkdown(): void {
+        copyText(markdownLink(document.title || location.href, location.href), "copied markdown link");
+    }
+
+    function copyCurrentSelection(): void {
+        const text = selectState?.text ?? window.getSelection()?.toString() ?? "";
+        copyText(text, "copied selection");
+    }
+
+    function navigateUrl(url: string, newTab: boolean): void {
+        if (!newTab) {
+            location.assign(url);
+            return;
+        }
+        browser.runtime
+            .sendMessage({ type: "elytra:openTab", url })
+            .then(
+                response => {
+                    const result = response as { ok?: boolean } | undefined;
+                    if (!result?.ok) flashStatusNote("open failed");
+                },
+                error => {
+                    console.error("elytra: openTab failed", error);
+                    flashStatusNote("open failed");
+                }
+            )
+            .catch(() => flashStatusNote("open failed"));
+    }
+
+    function navigateTarget(target: NavigationTarget, newTab: boolean): void {
+        navigateUrl(target.url, newTab);
+    }
+
+    function navigateFromInput(raw: string, newTab: boolean): void {
+        const target = resolveInput(raw, location.href);
+        if (!target) {
+            flashStatusNote("nothing to open");
+            return;
+        }
+        navigateTarget(target, newTab);
+    }
+
+    function openClipboardUrl(newTab: boolean): void {
+        if (!navigator.clipboard || typeof navigator.clipboard.readText !== "function") {
+            flashStatusNote("clipboard read unsupported");
+            return;
+        }
+        navigator.clipboard.readText().then(
+            text => {
+                const target = resolveInput(text, location.href);
+                if (!target || target.kind !== "url") {
+                    flashStatusNote("clipboard is not a url");
+                    return;
+                }
+                navigateTarget(target, newTab);
+            },
+            () => flashStatusNote("clipboard unavailable")
+        );
+    }
+
+    function goRelative(direction: "up" | "root"): void {
+        const next = direction === "up" ? goUpUrl(location.href) : goRootUrl(location.href);
+        if (direction === "up" && !next) {
+            flashStatusNote("already at site root");
+            return;
+        }
+        if (next && next !== location.href) location.assign(next);
+    }
+
+    function captureMark(): MarkPosition {
+        const target = scrollTarget("y");
+        const root = document.scrollingElement ?? document.documentElement;
+        return {
+            scrollTop: target === root ? window.scrollY : target.scrollTop,
+            scrollLeft: target === root ? window.scrollX : target.scrollLeft,
+            url: location.href,
+        };
+    }
+
+    function applyMark(position: MarkPosition): boolean {
+        if (position.url !== location.href) {
+            flashStatusNote("mark is on another page");
+            return false;
+        }
+        const target = scrollTarget("y");
+        const root = document.scrollingElement ?? document.documentElement;
+        if (target === root) {
+            window.scrollTo(position.scrollLeft, position.scrollTop);
+        } else {
+            target.scrollLeft = position.scrollLeft;
+            target.scrollTop = position.scrollTop;
+        }
+        refreshStatus();
+        return true;
+    }
+
+    function jumpToMark(position: MarkPosition): void {
+        clearFlashNote();
+        lastPosition = captureMark();
+        applyMark(position);
     }
 
     function setPaused(next: boolean): void {
@@ -316,6 +600,9 @@ function install(): void {
         clearPrefix();
         if (hintState) removeHints();
         if (findState) removeFind();
+        clearSelectionState();
+        closeCommandPrompt();
+        closeHelp();
         refreshStatus();
     }
 
@@ -324,6 +611,9 @@ function install(): void {
         clearPrefix();
         if (hintState) removeHints();
         if (findState) removeFind();
+        clearSelectionState();
+        closeCommandPrompt();
+        closeHelp();
         refreshStatus();
     }
 
@@ -416,11 +706,6 @@ function install(): void {
             if (!isActive()) openOptions();
             else openFind();
         });
-        const settingsButton = document.createElement("span");
-        settingsButton.className = "elytra-status-settings elytra-status-action";
-        settingsButton.textContent = "settings";
-        settingsButton.title = "Open elytra settings";
-        bindStatusClick(settingsButton, openOptions);
         const info = document.createElement("span");
         info.className = "elytra-status-info elytra-status-action";
         info.title = "Search page (/)";
@@ -436,9 +721,9 @@ function install(): void {
             }
             openFind();
         });
-        root.append(mode, brand, preset, separator, title, spacer, site, findButton, settingsButton, info);
+        root.append(mode, brand, preset, separator, title, spacer, site, findButton, info);
         rootElement.appendChild(root);
-        status = { root, mode, preset, title, site, findButton, settingsButton, info };
+        status = { root, mode, preset, title, site, findButton, info };
         refreshStatus();
     }
 
@@ -501,7 +786,17 @@ function install(): void {
                     item => !item.dead && (!state.buffer || item.label.startsWith(state.buffer))
                 ).length;
                 const parts: string[] = [];
-                if (state.newTab) parts.push("new tab bg");
+                const actionLabel =
+                    state.action === "background"
+                        ? "new tab bg"
+                        : state.action === "select"
+                          ? "select blocks"
+                          : state.action === "yank-url"
+                            ? "yank link"
+                            : state.action === "yank-markdown"
+                              ? "yank markdown link"
+                              : "";
+                if (actionLabel) parts.push(actionLabel);
                 parts.push(`hints ${remaining}/${total}`);
                 if (state.buffer) parts.push(`typed ${state.buffer}`);
                 info = parts.join(" · ");
@@ -513,10 +808,17 @@ function install(): void {
             const total = state.matches.length;
             const position = total === 0 ? "0/0" : `${state.active >= 0 ? state.active + 1 : 0}/${total}`;
             info = `find ${position}`;
-            if (state.query) info += ` · /${state.query}`;
+            const prefix = state.direction < 0 ? "?" : "/";
+            if (state.query) info += ` · ${prefix}${state.query}`;
             if (!state.open && activeFindLink()) info += " · Enter open";
+        } else if (mode === "select" && selectState) {
+            info = `selected ${selectState.text.length} chars · y copy${selectState.link ? " · Enter open" : ""}`;
+        } else if (mode === "command" && commandPrompt) {
+            info = commandPrompt.kind === "command" ? "command" : commandPrompt.newTab ? "open in new tab" : "open URL";
+        } else if (mode === "help") {
+            info = "keybinds · Esc close";
         } else if (mode === "insert") {
-            const el = document.activeElement as HTMLElement | null;
+            const el = deepActiveElement() as HTMLElement | null;
             info = el?.getAttribute("placeholder") || el?.id || "editable";
         } else if (mode === "off") {
             if (!enabled) info = "disabled in options";
@@ -524,6 +826,13 @@ function install(): void {
             else info = `paused · ${scrollLabel()}`;
         } else {
             info = scrollLabel();
+        }
+        if (mode === "normal") {
+            if (prefix === "g") info = "goto: g top · e bottom · i input · w hints · t/T tab · 0/$ first/last · u/U url · ? help";
+            else if (prefix === "y") info = "yank: y url · t title · m markdown · s selection · f link · F md link";
+            else if (prefix === "m") info = "mark: press a-z";
+            else if (prefix === "'") info = "jump: press a-z mark · ' last";
+            else if (prefix === "z") info = "align find: z center · t top · b bottom";
         }
         if (flashNote) info = flashNote;
         status.info.textContent = info;
@@ -553,7 +862,7 @@ function install(): void {
     }
 
     function findFirstField(): HTMLElement | null {
-        for (const el of document.querySelectorAll<HTMLElement>("input, textarea, [contenteditable]")) {
+        for (const el of queryAllDeep<HTMLElement>("input, textarea, [contenteditable]")) {
             const input = el as HTMLInputElement;
             if (input.disabled || input.readOnly) continue;
             if (el.tagName === "INPUT") {
@@ -591,10 +900,10 @@ function install(): void {
         return true;
     }
 
-    function collectHintTargets(): HTMLElement[] {
+    function collectHintTargets(selector = HINT_SELECTOR): HTMLElement[] {
         const visible: HTMLElement[] = [];
-        for (const el of document.querySelectorAll<HTMLElement>(HINT_SELECTOR)) {
-            if (el.closest("#elytra-hint-layer, #elytra-status, #elytra-find")) continue;
+        for (const el of queryAllDeep<HTMLElement>(selector)) {
+            if (el.closest("#elytra-hint-layer, #elytra-status, #elytra-find, #elytra-command, #elytra-help")) continue;
             if ((el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true") continue;
             if (!isVisible(el)) continue;
             const rect = el.getBoundingClientRect();
@@ -603,6 +912,63 @@ function install(): void {
             visible.push(el);
         }
         return visible;
+    }
+
+    function collectSelectableBlocks(): HTMLElement[] {
+        const candidates: HTMLElement[] = [];
+        for (const el of queryAllDeep<HTMLElement>(BLOCK_SELECTOR)) {
+            if (el.closest("#elytra-hint-layer, #elytra-status, #elytra-find, #elytra-command, #elytra-help")) continue;
+            if (!isVisible(el)) continue;
+            if (!(el.textContent ?? "").trim()) continue;
+            const rect = el.getBoundingClientRect();
+            if (rect.bottom <= 0 || rect.right <= 0 || rect.top >= innerHeight || rect.left >= innerWidth) continue;
+            candidates.push(el);
+        }
+        // Keep leaf blocks so a paragraph inside a list item can be selected directly.
+        return candidates.filter(el => !candidates.some(other => other !== el && el.contains(other)));
+    }
+
+    function linkHref(el: HTMLElement): string | null {
+        const anchor = (el.matches("a[href]") ? el : el.closest("a[href]")) as HTMLAnchorElement | null;
+        if (anchor?.href) return anchor.href;
+        const raw = el.getAttribute("href");
+        if (!raw) return null;
+        try {
+            return new URL(raw, location.href).href;
+        } catch {
+            return null;
+        }
+    }
+
+    function linkLabel(el: HTMLElement): string {
+        return (el.textContent ?? "").replace(/\s+/g, " ").trim() || linkHref(el) || "";
+    }
+
+    function selectionLink(el: HTMLElement): HTMLElement | null {
+        if (el.matches(LINK_SELECTOR)) return el;
+        const links = Array.from(el.querySelectorAll<HTMLElement>(LINK_SELECTOR));
+        return links.length === 1 ? links[0] : null;
+    }
+
+    function selectBlock(el: HTMLElement): void {
+        clearFlashNote();
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const selection = window.getSelection();
+        try {
+            selection?.removeAllRanges();
+            selection?.addRange(range);
+        } catch {
+            flashStatusNote("selection unsupported");
+            return;
+        }
+        selectState = {
+            el,
+            range,
+            text: range.toString(),
+            link: selectionLink(el),
+        };
+        refreshStatus();
     }
 
     function repositionHints(): void {
@@ -655,10 +1021,20 @@ function install(): void {
         refreshStatus();
     }
 
-    function enterHints(newTab: boolean): boolean {
+    function enterHints(action: HintAction): boolean {
+        clearFlashNote();
         exitHints();
-        const targets = collectHintTargets();
-        if (targets.length === 0) return false;
+        clearSelectionState();
+        const targets =
+            action === "select"
+                ? collectSelectableBlocks()
+                : action === "yank-url" || action === "yank-markdown"
+                  ? collectHintTargets(LINK_SELECTOR)
+                  : collectHintTargets(HINT_SELECTOR);
+        if (targets.length === 0) {
+            flashStatusNote("no targets");
+            return false;
+        }
         const limited = targets.slice(0, ALPHABET.length * ALPHABET.length);
         const layer = document.createElement("div");
         layer.id = "elytra-hint-layer";
@@ -678,27 +1054,43 @@ function install(): void {
             return { el, label, badge, prefix, rest, dead: false };
         });
         document.documentElement.appendChild(layer);
-        hintState = { newTab, items, buffer: "", layer };
+        hintState = { action, items, buffer: "", layer };
         window.addEventListener("scroll", repositionHints, true);
         window.addEventListener("resize", repositionHints);
         repositionHints();
         return true;
     }
 
-    function activateHint(item: HintItem, newTab: boolean): void {
+    function activateHint(item: HintItem, action: HintAction): void {
         const el = item.el;
         exitHints();
-        if (newTab) {
-            const anchor = el.closest("a[href]") as HTMLAnchorElement | null;
-            const href = anchor ? anchor.href : null;
+        if (action === "select") {
+            selectBlock(el);
+            return;
+        }
+        if (action === "yank-url" || action === "yank-markdown") {
+            const href = linkHref(el);
+            if (!href) {
+                flashStatusNote("no link");
+                return;
+            }
+            if (action === "yank-url") copyText(href, "copied link");
+            else copyText(markdownLink(linkLabel(el), href), "copied markdown link");
+            return;
+        }
+        if (action === "background") {
+            const href = linkHref(el);
             if (href && /^(https?|file|ftp):/i.test(href)) {
-                browser.runtime.sendMessage({ type: "elytra:openBackgroundTab", url: href }).then(
-                    response => {
-                        const result = response as { ok?: boolean } | undefined;
-                        if (!result?.ok) console.error("elytra: openBackgroundTab failed", response);
-                    },
-                    (error: unknown) => console.error("elytra: openBackgroundTab failed", error)
-                );
+                browser.runtime
+                    .sendMessage({ type: "elytra:openBackgroundTab", url: href })
+                    .then(
+                        response => {
+                            const result = response as { ok?: boolean } | undefined;
+                            if (!result?.ok) console.error("elytra: openBackgroundTab failed", response);
+                        },
+                        (error: unknown) => console.error("elytra: openBackgroundTab failed", error)
+                    )
+                    .catch(() => {});
                 return;
             }
         }
@@ -734,7 +1126,7 @@ function install(): void {
         if (state.buffer.length === 2) {
             const item = state.items.find(candidate => !candidate.dead && candidate.label === state.buffer);
             if (item) {
-                activateHint(item, state.newTab);
+                activateHint(item, state.action);
                 return;
             }
             state.buffer = "";
@@ -985,7 +1377,8 @@ function install(): void {
                 const rect = el.getBoundingClientRect();
                 hidden = rect.width <= 1 || rect.height <= 1;
             }
-            if (!hidden && el.parentElement) hidden = isHiddenElement(el.parentElement, cache);
+            const parent = parentAcrossShadow(el);
+            if (!hidden && parent) hidden = isHiddenElement(parent, cache);
         }
         cache.set(el, hidden);
         return hidden;
@@ -1014,43 +1407,47 @@ function install(): void {
         const caseSensitive = /[A-Z]/.test(query);
         const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         const regex = new RegExp(escaped, caseSensitive ? "g" : "gi");
-        const root = document.body ?? document.documentElement;
-        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-            acceptNode(node) {
-                const parent = node.parentElement;
-                if (!parent) return NodeFilter.FILTER_REJECT;
-                if (parent.closest(FIND_EXCLUDED_SELECTOR)) return NodeFilter.FILTER_REJECT;
-                const text = node.nodeValue;
-                if (!text || text.length < query.length) return NodeFilter.FILTER_REJECT;
-                return NodeFilter.FILTER_ACCEPT;
-            },
-        });
+        const roots: Node[] = [document.body ?? document.documentElement];
+        for (const shadowRoot of collectRoots().slice(1)) roots.push(shadowRoot);
         const limit = Math.max(0, MAX_FIND_MATCHES - state.matches.length);
         const hiddenCache = new WeakMap<Element, boolean>();
         let candidateMatches = 0;
-        let currentNode = walker.nextNode() as Text | null;
-        while (currentNode && candidateMatches < limit) {
-            const node = currentNode;
-            currentNode = walker.nextNode() as Text | null;
-            const text = node.nodeValue ?? "";
-            const found: Array<{ index: number; length: number }> = [];
-            regex.lastIndex = 0;
-            let match: RegExpExecArray | null;
-            while ((match = regex.exec(text)) !== null) {
-                if (match[0].length === 0) break;
-                found.push({ index: match.index, length: match[0].length });
-                if (found.length + candidateMatches >= limit) break;
+        for (const root of roots) {
+            if (candidateMatches >= limit) break;
+            const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+                acceptNode(node) {
+                    const parent = node.parentElement;
+                    if (!parent) return NodeFilter.FILTER_REJECT;
+                    if (parent.closest(FIND_EXCLUDED_SELECTOR)) return NodeFilter.FILTER_REJECT;
+                    const text = node.nodeValue;
+                    if (!text || text.length < query.length) return NodeFilter.FILTER_REJECT;
+                    return NodeFilter.FILTER_ACCEPT;
+                },
+            });
+            let currentNode = walker.nextNode() as Text | null;
+            while (currentNode && candidateMatches < limit) {
+                const node = currentNode;
+                currentNode = walker.nextNode() as Text | null;
+                const text = node.nodeValue ?? "";
+                const found: Array<{ index: number; length: number }> = [];
+                regex.lastIndex = 0;
+                let match: RegExpExecArray | null;
+                while ((match = regex.exec(text)) !== null) {
+                    if (match[0].length === 0) break;
+                    found.push({ index: match.index, length: match[0].length });
+                    if (found.length + candidateMatches >= limit) break;
+                }
+                if (found.length === 0) continue;
+                if (!isTextNodeVisible(node, hiddenCache)) continue;
+                const link = (node.parentElement?.closest(FIND_LINK_SELECTOR) as HTMLElement | null) ?? null;
+                for (const { index, length } of found) {
+                    const range = document.createRange();
+                    range.setStart(node, index);
+                    range.setEnd(node, index + length);
+                    state.matches.push({ range, link });
+                }
+                candidateMatches += found.length;
             }
-            if (found.length === 0) continue;
-            if (!isTextNodeVisible(node, hiddenCache)) continue;
-            const link = (node.parentElement?.closest(FIND_LINK_SELECTOR) as HTMLElement | null) ?? null;
-            for (const { index, length } of found) {
-                const range = document.createRange();
-                range.setStart(node, index);
-                range.setEnd(node, index + length);
-                state.matches.push({ range, link });
-            }
-            candidateMatches += found.length;
         }
     }
 
@@ -1061,8 +1458,9 @@ function install(): void {
         clearFindMarks(state);
         if (query.length > 0) wrapFindMatches(state, query);
         updateFindIndex(state);
-        if (state.matches.length > 0) setActiveFind(state, 0);
-        else {
+        if (state.matches.length > 0) {
+            setActiveFind(state, state.direction < 0 ? state.matches.length - 1 : 0);
+        } else {
             updateFindCount(state);
             updateFindFocus(state);
         }
@@ -1110,6 +1508,17 @@ function install(): void {
         index.id = "elytra-find-index";
         index.className = "elytra-find-index--hidden";
         index.setAttribute("aria-hidden", "true");
+        index.addEventListener("click", event => {
+            const state = findState;
+            const target = event.target instanceof HTMLElement ? event.target.closest(".elytra-find-tick") : null;
+            if (!state || !target) return;
+            const tickIndex = state.ticks.indexOf(target as HTMLSpanElement);
+            if (tickIndex < 0) return;
+            event.preventDefault();
+            event.stopPropagation();
+            setActiveFind(state, tickIndex);
+            refreshStatus();
+        });
         const focus = document.createElement("div");
         focus.id = "elytra-find-focus";
         focus.className = "elytra-find-focus--hidden";
@@ -1132,9 +1541,11 @@ function install(): void {
         findState = {
             open: false,
             query: "",
+            direction: 1,
             matches: [],
             active: -1,
             bar,
+            prefix,
             input,
             count,
             index,
@@ -1146,16 +1557,25 @@ function install(): void {
         return findState;
     }
 
-    function openFind(): void {
+    function openFind(direction: 1 | -1 = 1): void {
         refreshAccessState();
         if (!isActive()) return;
+        clearFlashNote();
         clearFindInputTimer();
+        closeCommandPrompt();
+        clearSelectionState();
         findHeavy = (document.body?.getElementsByTagName("*").length ?? 0) > 1500;
         if (!findState) findEditSnapshot = null;
         else if (!findState.open && findState.matches.length > 0)
-            findEditSnapshot = { query: findState.query, active: findState.active };
+            findEditSnapshot = {
+                query: findState.query,
+                active: findState.active,
+                direction: findState.direction,
+            };
         const state = ensureFindBar();
         state.open = true;
+        state.direction = direction;
+        state.prefix.textContent = direction < 0 ? "?" : "/";
         state.bar.classList.remove("elytra-find--hidden");
         const value = state.input.value;
         state.input.focus();
@@ -1187,6 +1607,8 @@ function install(): void {
         clearFindMarks(state);
         state.query = snapshot.query;
         state.input.value = snapshot.query;
+        state.direction = snapshot.direction;
+        state.prefix.textContent = snapshot.direction < 0 ? "?" : "/";
         if (snapshot.query.length > 0) wrapFindMatches(state, snapshot.query);
         updateFindIndex(state);
         if (state.matches.length === 0) {
@@ -1237,6 +1659,44 @@ function install(): void {
         refreshStatus();
     }
 
+    function alignActiveFind(where: "top" | "center" | "bottom"): void {
+        const state = findState;
+        const match = state && state.active >= 0 ? state.matches[state.active] : null;
+        if (!state || !match) {
+            flashStatusNote("no active find");
+            return;
+        }
+        const rect = match.range.getBoundingClientRect();
+        const root = document.scrollingElement ?? document.documentElement;
+        const target = scrollTarget("y");
+        const targetRect = target === root ? { top: 0, bottom: innerHeight } : target.getBoundingClientRect();
+        const usableBottom = Math.min(targetRect.bottom, innerHeight - 40);
+        const desired =
+            where === "top"
+                ? targetRect.top + 8
+                : where === "bottom"
+                  ? usableBottom - rect.height - 8
+                  : (targetRect.top + usableBottom - rect.height) / 2;
+        scrollByOffset(0, rect.top - desired);
+        updateFindFocus(state);
+        refreshStatusSoon();
+    }
+
+    function searchSelectedText(): void {
+        const text = selectState?.text ?? window.getSelection()?.toString() ?? "";
+        if (!text.trim()) {
+            flashStatusNote("no selection");
+            return;
+        }
+        openFind(1);
+        const state = findState;
+        if (!state) return;
+        state.input.value = text;
+        updateFindQuery(text);
+        if (state.matches.length > 0) commitFind();
+        refreshStatus();
+    }
+
     function clearFindInputTimer(): void {
         clearTimeout(findInputTimer);
         findInputTimer = 0;
@@ -1246,6 +1706,235 @@ function install(): void {
         if (!findInputTimer) return;
         clearFindInputTimer();
         if (findState) updateFindQuery(findState.input.value);
+    }
+
+    function openCommandPrompt(kind: "url" | "command", newTab = false): void {
+        refreshAccessState();
+        if (!isActive()) return;
+        clearFlashNote();
+        clearPrefix();
+        if (hintState) removeHints();
+        if (findState) removeFind();
+        closeHelp();
+        clearSelectionState();
+        closeCommandPrompt();
+        const bar = document.createElement("div");
+        bar.id = "elytra-command";
+        bar.className = "elytra-command";
+        bar.setAttribute("role", "dialog");
+        const prefix = document.createElement("span");
+        prefix.className = "elytra-command-prefix";
+        const input = document.createElement("input");
+        input.id = "elytra-command-input";
+        input.type = "text";
+        input.autocomplete = "off";
+        input.spellcheck = false;
+        const hint = document.createElement("span");
+        hint.className = "elytra-command-hint";
+        if (kind === "command") {
+            prefix.textContent = ":";
+            input.placeholder = "Command…";
+            input.setAttribute("aria-label", "Elytra command");
+            hint.textContent = "Enter run · Esc cancel";
+        } else {
+            prefix.textContent = newTab ? "O" : "o";
+            input.placeholder = "URL or search";
+            input.setAttribute("aria-label", "Open URL or search");
+            input.value = location.href;
+            hint.textContent = newTab ? "Enter open in new tab · Esc cancel" : "Enter open · Esc cancel";
+        }
+        bar.append(prefix, input, hint);
+        bar.addEventListener("click", event => event.stopPropagation());
+        bar.addEventListener("keydown", event => event.stopPropagation());
+        document.documentElement.appendChild(bar);
+        commandPrompt = { kind, bar, input, prefix, hint, newTab };
+        input.focus();
+        input.select();
+        refreshStatus();
+    }
+
+    function executeCommandLine(raw: string): void {
+        const parsed = parseCommand(raw);
+        if (!parsed) {
+            flashStatusNote("empty command");
+            return;
+        }
+        const { name, args } = parsed;
+        switch (name) {
+            case "open":
+                navigateFromInput(args, false);
+                break;
+            case "tabopen":
+                navigateFromInput(args, true);
+                break;
+            case "tabnew":
+                sendTabAction("new");
+                break;
+            case "tabclose":
+                sendTabAction("close");
+                break;
+            case "tabnext":
+                sendTabAction("next");
+                break;
+            case "tabprev":
+                sendTabAction("prev");
+                break;
+            case "back":
+                history.back();
+                break;
+            case "forward":
+                history.forward();
+                break;
+            case "reload":
+                location.reload();
+                break;
+            case "find":
+                openFind(1);
+                if (findState) {
+                    findState.input.value = args;
+                    updateFindQuery(args);
+                }
+                break;
+            case "yank": {
+                const target = args.toLowerCase();
+                if (target === "url" || target === "") copyPageUrl();
+                else if (target === "title") copyPageTitle();
+                else if (target === "selection") copyCurrentSelection();
+                else if (target === "markdown") copyPageMarkdown();
+                else flashStatusNote(`unknown yank target: ${target}`);
+                break;
+            }
+            case "blacklist":
+                if (!args) {
+                    flashStatusNote("blacklist needs a pattern");
+                    break;
+                }
+                saveIgnoredPatterns([...ignoredPatterns, args]);
+                flashStatusNote("ignored pattern added");
+                break;
+            case "help":
+                openHelp();
+                break;
+            case "set":
+                applySetting(args);
+                break;
+            default:
+                flashStatusNote(`unknown command: ${name}`);
+                break;
+        }
+    }
+
+    function applySetting(raw: string): void {
+        const [key, ...rest] = raw.split(/\s+/);
+        const value = rest.join(" ");
+        if (!key) {
+            flashStatusNote("set needs key and value");
+            return;
+        }
+        if (key === "keymap") {
+            const next = normalizeKeymap(value);
+            applyKeymap(next);
+            browser.storage.local.set({ keymap: next }).catch((error: unknown) =>
+                console.error("elytra: could not save keymap", error)
+            );
+            flashStatusNote(`keymap ${next}`);
+            return;
+        }
+        if (key === "enabled") {
+            const next = normalizeEnabled(value === "true" || value === "on" || value === "1");
+            enabled = next;
+            browser.storage.local.set({ enabled: next }).catch((error: unknown) =>
+                console.error("elytra: could not save enabled", error)
+            );
+            refreshAccessState();
+            flashStatusNote(next ? "enabled" : "disabled");
+            return;
+        }
+        flashStatusNote(`unknown setting: ${key}`);
+    }
+
+    function handleCommandKey(event: KeyboardEvent): void {
+        const prompt = commandPrompt;
+        if (!prompt || document.activeElement !== prompt.input) return;
+        if (event.key === "Escape" && !event.ctrlKey && !event.altKey && !event.metaKey) {
+            consume(event);
+            closeCommandPrompt();
+            refreshStatus();
+            return;
+        }
+        if (event.key === "Enter" && !event.ctrlKey && !event.altKey && !event.metaKey) {
+            consume(event);
+            const raw = prompt.input.value;
+            const kind = prompt.kind;
+            const newTab = prompt.newTab;
+            closeCommandPrompt();
+            if (raw.trim().startsWith(":") || kind === "command") executeCommandLine(raw);
+            else navigateFromInput(raw, newTab);
+            refreshStatus();
+        }
+    }
+
+    function sendTabAction(action: "new" | "close" | "reopen" | "next" | "prev" | "first" | "last"): void {
+        browser.runtime
+            .sendMessage({ type: "elytra:tabAction", action })
+            .then(
+                response => {
+                    const result = response as { ok?: boolean; error?: string } | undefined;
+                    if (!result?.ok) flashStatusNote(result?.error ? `tab: ${result.error}` : "tab action failed");
+                },
+                error => {
+                    console.error("elytra: tabAction failed", error);
+                    flashStatusNote("tab action failed");
+                }
+            )
+            .catch(() => flashStatusNote("tab action failed"));
+    }
+
+    function openHelp(): void {
+        if (!isActive()) return;
+        clearFlashNote();
+        clearPrefix();
+        if (hintState) removeHints();
+        if (findState) removeFind();
+        closeCommandPrompt();
+        clearSelectionState();
+        closeHelp();
+        const root = document.createElement("div");
+        root.id = "elytra-help";
+        root.setAttribute("role", "dialog");
+        const heading = document.createElement("div");
+        heading.className = "elytra-help-heading";
+        heading.textContent = "elytra keybinds";
+        root.appendChild(heading);
+        const rows: Array<[string, string]> = [
+            ["selection", "v block hints · y copy · Y copy link · Enter open · * search selection"],
+            ["command", "o URL · O new tab · : command · :help · gu / gU path up / root"],
+            ["yank", "yy url · yt title · ym markdown · ys selection · yf link · yF markdown link"],
+            ["clipboard", "p open clipboard URL · P open in new tab · Esc cancel"],
+            ["search", "/ forward · ? backward · n / N matches · zz / zt / zb align active match"],
+            ["marks", "m{a-z} set mark · '{a-z} jump to mark · '' last jump"],
+            ["tabs", "t new · x close · X reopen · gt / gT next / prev · g0 / g$ first / last"],
+            ["scroll", "j k h l · Ctrl-d / Ctrl-u · Ctrl-f / Ctrl-b · gg / ge / G"],
+        ];
+        for (const [label, keys] of rows) {
+            const row = document.createElement("div");
+            row.className = "elytra-help-row";
+            const name = document.createElement("span");
+            name.className = "elytra-help-label";
+            name.textContent = label;
+            const detail = document.createElement("span");
+            detail.className = "elytra-help-keys";
+            detail.textContent = keys;
+            row.append(name, detail);
+            root.appendChild(row);
+        }
+        const foot = document.createElement("div");
+        foot.className = "elytra-help-foot";
+        foot.textContent = "Esc close · g? or :help";
+        root.appendChild(foot);
+        document.documentElement.appendChild(root);
+        helpOverlay = { root };
+        refreshStatus();
     }
 
     function handleFindKey(event: KeyboardEvent): void {
@@ -1284,6 +1973,11 @@ function install(): void {
 
         if (!isActive()) return;
 
+        if (commandPrompt && document.activeElement === commandPrompt.input) {
+            handleCommandKey(event);
+            return;
+        }
+
         if (findState && findState.open && document.activeElement === findState.input) {
             handleFindKey(event);
             return;
@@ -1294,7 +1988,16 @@ function install(): void {
             return;
         }
 
-        const active = document.activeElement;
+        if (helpOverlay) {
+            consume(event);
+            if (event.key === "Escape" && !event.ctrlKey && !event.altKey && !event.metaKey) {
+                closeHelp();
+                refreshStatus();
+            }
+            return;
+        }
+
+        const active = deepActiveElement();
         if (isEditable(active)) {
             if (event.key === "Escape" && !event.ctrlKey && !event.altKey && !event.metaKey) {
                 consume(event);
@@ -1306,6 +2009,48 @@ function install(): void {
 
         // Ladybird may report a shifted letter as its lowercase key with shiftKey set, so normalize both forms.
         const key = event.shiftKey && event.key.length === 1 ? event.key.toUpperCase() : event.key;
+
+        if (selectState && !event.ctrlKey && !event.altKey && !event.metaKey) {
+            if (key === "Escape") {
+                consume(event);
+                clearSelectionState();
+                refreshStatus();
+                return;
+            }
+            if (key === "y") {
+                consume(event);
+                copyCurrentSelection();
+                return;
+            }
+            if (key === "Y") {
+                consume(event);
+                const link = selectState.link;
+                const href = link ? linkHref(link) : null;
+                if (href) copyText(href, "copied link");
+                else flashStatusNote("no link in selection");
+                return;
+            }
+            if (key === "Enter") {
+                consume(event);
+                const link = selectState.link;
+                clearSelectionState();
+                if (link) {
+                    try {
+                        link.click();
+                    } catch (error) {
+                        console.error("elytra: click failed", error);
+                    }
+                }
+                refreshStatus();
+                return;
+            }
+            if (key === "*") {
+                consume(event);
+                searchSelectedText();
+                return;
+            }
+        }
+        if (selectState) clearSelectionState();
 
         if (event.ctrlKey && !event.altKey && !event.metaKey) {
             const lower = key.toLowerCase();
@@ -1343,20 +2088,26 @@ function install(): void {
             else clearFind();
             return;
         }
-        if (key === "/" && !event.shiftKey) {
+        if (key === "/" && !event.shiftKey && !prefix) {
             consume(event);
-            openFind();
+            openFind(1);
+            return;
+        }
+        if (key === "?" && !prefix) {
+            consume(event);
+            openFind(-1);
             return;
         }
         if (findState && !findState.open && findState.matches.length > 0) {
+            const step = findState.direction < 0 ? -1 : 1;
             if (key === "n" && !event.shiftKey) {
                 consume(event);
-                jumpFind(1);
+                jumpFind(step);
                 return;
             }
             if (key === "N") {
                 consume(event);
-                jumpFind(-1);
+                jumpFind(-step);
                 return;
             }
         }
@@ -1365,11 +2116,13 @@ function install(): void {
             clearPrefix();
             consume(event);
             if (key === "g") {
+                lastPosition = captureMark();
                 scrollToTop();
                 refreshStatusSoon();
                 return;
             }
             if (key === "e" && keymap.bottom === "ge") {
+                lastPosition = captureMark();
                 scrollToBottom();
                 refreshStatusSoon();
                 return;
@@ -1379,9 +2132,85 @@ function install(): void {
                 return;
             }
             if (key === "w" && keymap.hintAlias === "gw") {
-                enterHints(false);
+                enterHints("open");
                 return;
             }
+            if (key === "t") {
+                sendTabAction("next");
+                return;
+            }
+            if (key === "T") {
+                sendTabAction("prev");
+                return;
+            }
+            if (key === "0") {
+                sendTabAction("first");
+                return;
+            }
+            if (key === "$") {
+                sendTabAction("last");
+                return;
+            }
+            if (key === "u") {
+                goRelative("up");
+                return;
+            }
+            if (key === "U") {
+                goRelative("root");
+                return;
+            }
+            if (key === "?") {
+                openHelp();
+                return;
+            }
+            return;
+        }
+
+        if (prefix === "y") {
+            clearPrefix();
+            consume(event);
+            if (key === "y") copyPageUrl();
+            else if (key === "t") copyPageTitle();
+            else if (key === "m") copyPageMarkdown();
+            else if (key === "s") copyCurrentSelection();
+            else if (key === "f") enterHints("yank-url");
+            else if (key === "F") enterHints("yank-markdown");
+            return;
+        }
+
+        if (prefix === "m") {
+            clearPrefix();
+            consume(event);
+            if (key.length === 1 && /[a-z0-9]/i.test(key)) {
+                const mark = key.toLowerCase();
+                marks.set(mark, captureMark());
+                flashStatusNote(`mark ${mark}`);
+            }
+            return;
+        }
+
+        if (prefix === "'") {
+            clearPrefix();
+            consume(event);
+            if (key === "'") {
+                if (lastPosition) jumpToMark(lastPosition);
+                else flashStatusNote("no previous jump");
+                return;
+            }
+            if (key.length === 1 && /[a-z0-9]/i.test(key)) {
+                const mark = marks.get(key.toLowerCase());
+                if (mark) jumpToMark(mark);
+                else flashStatusNote(`mark ${key.toLowerCase()} not set`);
+            }
+            return;
+        }
+
+        if (prefix === "z") {
+            clearPrefix();
+            consume(event);
+            if (key === "z") alignActiveFind("center");
+            else if (key === "t") alignActiveFind("top");
+            else if (key === "b") alignActiveFind("bottom");
             return;
         }
 
@@ -1394,11 +2223,27 @@ function install(): void {
 
         if (key === "g" && !event.shiftKey) {
             consume(event);
-            prefix = "g";
-            prefixTimer = setTimeout(() => {
-                prefix = null;
-                prefixTimer = 0;
-            }, PREFIX_TIMEOUT_MS);
+            startPrefix("g");
+            return;
+        }
+        if (key === "y" && !event.shiftKey) {
+            consume(event);
+            startPrefix("y");
+            return;
+        }
+        if (key === "m" && !event.shiftKey) {
+            consume(event);
+            startPrefix("m");
+            return;
+        }
+        if (key === "'" && !event.shiftKey) {
+            consume(event);
+            startPrefix("'");
+            return;
+        }
+        if (key === "z" && !event.shiftKey) {
+            consume(event);
+            startPrefix("z");
             return;
         }
 
@@ -1424,17 +2269,58 @@ function install(): void {
             case "G":
                 if (keymap.bottom === "G") {
                     consume(event);
+                    lastPosition = captureMark();
                     scrollToBottom();
                     refreshStatusSoon();
                 }
                 break;
+            case "v":
+                consume(event);
+                enterHints("select");
+                break;
             case "f":
                 consume(event);
-                enterHints(false);
+                enterHints("open");
                 break;
             case "F":
                 consume(event);
-                enterHints(true);
+                enterHints("background");
+                break;
+            case "*":
+                consume(event);
+                searchSelectedText();
+                break;
+            case "p":
+                consume(event);
+                openClipboardUrl(false);
+                break;
+            case "P":
+                consume(event);
+                openClipboardUrl(true);
+                break;
+            case "o":
+                consume(event);
+                openCommandPrompt("url", false);
+                break;
+            case "O":
+                consume(event);
+                openCommandPrompt("url", true);
+                break;
+            case ":":
+                consume(event);
+                openCommandPrompt("command");
+                break;
+            case "t":
+                consume(event);
+                sendTabAction("new");
+                break;
+            case "x":
+                consume(event);
+                sendTabAction("close");
+                break;
+            case "X":
+                consume(event);
+                sendTabAction("reopen");
                 break;
             case "i":
                 consume(event);
@@ -1478,6 +2364,14 @@ function install(): void {
     });
     window.addEventListener("popstate", refreshStatusSoon);
     window.addEventListener("hashchange", refreshStatusSoon);
+    document.addEventListener("selectionchange", () => {
+        if (!selectState) return;
+        const selection = window.getSelection();
+        if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
+            selectState = null;
+            refreshStatus();
+        }
+    });
     window.addEventListener(
         "focusin",
         event => {

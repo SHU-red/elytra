@@ -1,6 +1,6 @@
 {
   "name": "elytra",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "description": "Helix-inspired modal keyboard navigation for the Ladybird browser.",
@@ -9,7 +9,7 @@
     "build": "node scripts/build.mjs",
     "package": "node scripts/build.mjs && node scripts/package.mjs",
     "release:manifest": "node scripts/release-manifest.mjs",
-    "test": "node tests/pattern.test.mjs && node scripts/test-headless.mjs",
+    "test": "node tests/commands.test.mjs && node tests/pattern.test.mjs && node scripts/test-headless.mjs",
     "screenshots": "node scripts/screenshots.mjs"
   },
   "devDependencies": {

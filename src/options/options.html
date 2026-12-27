@@ -66,12 +66,27 @@
                     <tr><th scope="row">Full page</th><td><code>Ctrl-f</code> <code>Ctrl-b</code></td><td><code>Ctrl-f</code> <code>Ctrl-b</code></td></tr>
                     <tr><th scope="row">Top / bottom</th><td><code>gg</code> / <code>ge</code></td><td><code>gg</code> / <code>G</code></td></tr>
 
+                    <tr class="key-group-row"><th colspan="3" scope="colgroup">Selection &amp; clipboard</th></tr>
+                    <tr><th scope="row">Block select</th><td><code>v</code> then hint</td><td><code>v</code> then hint</td></tr>
+                    <tr><th scope="row">Copy selection / link</th><td><code>y</code> / <code>Y</code></td><td><code>y</code> / <code>Y</code></td></tr>
+                    <tr><th scope="row">Open link in block</th><td><code>Enter</code></td><td><code>Enter</code></td></tr>
+                    <tr><th scope="row">Copy URL / title / Markdown</th><td><code>yy</code> / <code>yt</code> / <code>ym</code></td><td><code>yy</code> / <code>yt</code> / <code>ym</code></td></tr>
+                    <tr><th scope="row">Yank selection / link URL / link Markdown</th><td><code>ys</code> / <code>yf</code> / <code>yF</code></td><td><code>ys</code> / <code>yf</code> / <code>yF</code></td></tr>
+                    <tr><th scope="row">Open clipboard URL</th><td><code>p</code> / <code>P</code></td><td><code>p</code> / <code>P</code></td></tr>
+
                     <tr class="key-group-row"><th colspan="3" scope="colgroup">Find</th></tr>
-                    <tr><th scope="row">Open search</th><td><code>/</code></td><td><code>/</code></td></tr>
+                    <tr><th scope="row">Open forward / backward search</th><td><code>/</code> / <code>?</code></td><td><code>/</code> / <code>?</code></td></tr>
+                    <tr><th scope="row">Search selection</th><td><code>*</code></td><td><code>*</code></td></tr>
                     <tr><th scope="row">Lock search</th><td><code>Enter</code></td><td><code>Enter</code></td></tr>
                     <tr><th scope="row">Next / previous</th><td><code>n</code> / <code>N</code></td><td><code>n</code> / <code>N</code></td></tr>
                     <tr><th scope="row">Open link</th><td><code>Enter</code> when locked</td><td><code>Enter</code> when locked</td></tr>
-                    <tr><th scope="row">Cancel / clear</th><td><code>Esc</code></td><td><code>Esc</code></td></tr>
+                    <tr><th scope="row">Align active match</th><td><code>zz</code> / <code>zt</code> / <code>zb</code></td><td><code>zz</code> / <code>zt</code> / <code>zb</code></td></tr>
+                    <tr><th scope="row">Help / cancel / clear</th><td><code>g?</code> or <code>:help</code> · <code>Esc</code></td><td><code>g?</code> or <code>:help</code> · <code>Esc</code></td></tr>
+
+                    <tr class="key-group-row"><th colspan="3" scope="colgroup">Command &amp; URL</th></tr>
+                    <tr><th scope="row">URL prompt current / new tab</th><td><code>o</code> / <code>O</code></td><td><code>o</code> / <code>O</code></td></tr>
+                    <tr><th scope="row">Command line</th><td><code>:</code> <code>open</code>, <code>tabopen</code>, <code>find</code>, <code>yank</code>, <code>blacklist</code>, <code>set</code>, <code>help</code></td><td><code>:</code> same commands</td></tr>
+                    <tr><th scope="row">Path up / site root</th><td><code>gu</code> / <code>gU</code></td><td><code>gu</code> / <code>gU</code></td></tr>
 
                     <tr class="key-group-row"><th colspan="3" scope="colgroup">Hints &amp; focus</th></tr>
                     <tr><th scope="row">Link hints</th><td><code>f</code></td><td><code>f</code></td></tr>
@@ -81,13 +96,18 @@
                     <tr><th scope="row">Focus first input</th><td><code>i</code> / <code>gi</code></td><td><code>i</code> / <code>gi</code></td></tr>
                     <tr><th scope="row">Leave input</th><td><code>Esc</code></td><td><code>Esc</code></td></tr>
 
+                    <tr class="key-group-row"><th colspan="3" scope="colgroup">Marks &amp; tabs</th></tr>
+                    <tr><th scope="row">Set mark / jump to mark / last jump</th><td><code>m{a-z}</code> · <code>'{a-z}</code> · <code>''</code></td><td><code>m{a-z}</code> · <code>'{a-z}</code> · <code>''</code></td></tr>
+                    <tr><th scope="row">New / close / reopen tab</th><td><code>t</code> / <code>x</code> / <code>X</code></td><td><code>t</code> / <code>x</code> / <code>X</code></td></tr>
+                    <tr><th scope="row">Next / previous / first / last tab</th><td><code>gt</code> / <code>gT</code> / <code>g0</code> / <code>g$</code></td><td><code>gt</code> / <code>gT</code> / <code>g0</code> / <code>g$</code></td></tr>
+
                     <tr class="key-group-row"><th colspan="3" scope="colgroup">Page</th></tr>
                     <tr><th scope="row">Pause tab</th><td><code>Shift-Esc</code></td><td><code>Shift-Esc</code></td></tr>
                     <tr><th scope="row">Reload</th><td><code>r</code></td><td><code>r</code></td></tr>
                     <tr><th scope="row">History back / forward</th><td><code>H</code> / <code>L</code></td><td><code>H</code> / <code>L</code></td></tr>
                 </tbody>
             </table>
-            <div class="mouse-row"><strong>Status bar:</strong> <code>NOR</code> pause/resume · <code>elytra</code> / <code>settings</code> options · <code>helix</code> / <code>vim</code> preset · host/path copy URL · <code>ignore site</code> ignore · <code>find</code> search · info next/open</div>
+            <div class="mouse-row"><strong>Status bar:</strong> <code>NOR</code> pause/resume · <code>elytra</code> options · <code>helix</code> / <code>vim</code> preset · host/path copy URL · <code>ignore site</code> ignore · <code>find</code> search · info next/open</div>
         </section>
 
         <section class="card" aria-labelledby="behavior-title">
@@ -123,7 +143,7 @@
             <p id="ignored-status" class="save-status" role="status"></p>
         </section>
 
-        <footer class="foot">elytra <span class="dot">·</span> v0.4.1</footer>
+        <footer class="foot">elytra <span class="dot">·</span> v0.5.0</footer>
     </main>
     <script src="options.js"></script>
 </body>

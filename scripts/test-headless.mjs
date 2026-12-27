@@ -48,11 +48,17 @@ try {
         url: `${server.baseUrl}/internal-scroll.html`,
     });
     ok = summarize("scroll", scroll.output) && ok;
+    const actions = await runText(ladybird, {
+        extDir: stage.dir,
+        profileDir: helixProfile.dir,
+        url: `${server.baseUrl}/actions-test.html`,
+    });
+    ok = summarize("actions", actions.output) && ok;
 } finally {
     await helixProfile?.cleanup();
 }
 
-async function runSeeded(label, seed, pagePath) {
+async function runSeeded(label, seed, pagePath, extras = []) {
     let profile = null;
     try {
         profile = await createProfile(ladybird.flatpak);
@@ -72,14 +78,26 @@ async function runSeeded(label, seed, pagePath) {
             profileDir: profile.dir,
             url: `${server.baseUrl}/${pagePath}`,
         });
-        return summarize(label, result.output);
+        let ok = summarize(label, result.output);
+        for (const extra of extras) {
+            const extraResult = await runText(ladybird, {
+                extDir: stage.dir,
+                profileDir: profile.dir,
+                url: `${server.baseUrl}/${extra.pagePath}`,
+            });
+            ok = summarize(extra.label, extraResult.output) && ok;
+        }
+        return ok;
     } finally {
         await profile?.cleanup();
     }
 }
 
 try {
-    ok = (await runSeeded("vim", { keymap: "vim" }, "vim-test.html")) && ok;
+    ok =
+        (await runSeeded("vim", { keymap: "vim" }, "vim-test.html", [
+            { label: "actions-vim", pagePath: "actions-test.html" },
+        ])) && ok;
     ok =
         (await runSeeded(
             "ignore",
