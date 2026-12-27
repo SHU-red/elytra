@@ -126,7 +126,12 @@
         }
 
         (() => {
-            check("statusbar exists", Boolean(document.getElementById("elytra-status")));
+            check(
+                "statusbar exists and is compact",
+                Boolean(document.getElementById("elytra-status")) &&
+                    Math.abs((document.getElementById("elytra-status")?.getBoundingClientRect().height ?? 0) - 30) < 0.5,
+                `height=${document.getElementById("elytra-status")?.getBoundingClientRect().height}`
+            );
             check("statusbar initial mode", statusMode() === "NOR", statusMode());
             check("statusbar default keymap preset", statusPreset() === "hx", statusPreset());
             check("statusbar initial scroll", statusInfo() === "top", statusInfo());
@@ -157,11 +162,11 @@
             const hintStyle = hintRest ? getComputedStyle(hintRest) : null;
             const modeStyle = getComputedStyle(statusBadge());
             check(
-                "dark purple hints and colored mode segment with dark ink",
+                "dark purple hints and dark colored mode segment with light ink",
                 hintStyle?.backgroundColor === "rgb(69, 40, 89)" &&
                     hintStyle?.color === "rgb(255, 255, 255)" &&
-                    modeStyle.backgroundColor === "rgb(239, 186, 93)" &&
-                    modeStyle.color === "rgb(42, 23, 4)" &&
+                    modeStyle.backgroundColor === "rgb(74, 52, 23)" &&
+                    modeStyle.color === "rgb(255, 212, 138)" &&
                     Math.abs((statusBadge()?.getBoundingClientRect().width ?? 0) - 64) < 0.5,
                 `hint ${hintStyle?.backgroundColor}/${hintStyle?.color} mode ${modeStyle.backgroundColor}/${modeStyle.color} width=${statusBadge()?.getBoundingClientRect().width}`
             );
