@@ -82,11 +82,14 @@ async function runSearchPlaces(text: string, limit = 30): Promise<PlaceResult[]>
     } catch {}
     try {
         if (browser.bookmarks) {
-            const nodes =
-                !query && browser.bookmarks.getRecent
-                    ? await browser.bookmarks.getRecent(max)
-                    : await browser.bookmarks.search(query);
-            for (const node of nodes) add(node.url, node.title, "bookmark");
+            let nodes: ElytraBookmarkNode[] | null = null;
+            if (!query && browser.bookmarks.getRecent) {
+                try {
+                    nodes = await browser.bookmarks.getRecent(max);
+                } catch {}
+            }
+            if (!nodes && browser.bookmarks.search) nodes = await browser.bookmarks.search(query);
+            for (const node of nodes ?? []) add(node.url, node.title, "bookmark");
         }
     } catch {}
     return results;
