@@ -15,11 +15,14 @@ export interface ParsedCommand {
 export interface CommandSpec {
     readonly name: string;
     readonly usage: string;
+    readonly description: string;
 }
 
 export interface CommandCandidate {
     readonly value: string;
     readonly display: string;
+    readonly label?: string;
+    readonly detail?: string;
 }
 
 export interface CommandCompletion {
@@ -30,20 +33,20 @@ export interface CommandCompletion {
 }
 
 export const COMMAND_SPECS: readonly CommandSpec[] = [
-    { name: "open", usage: "<url>" },
-    { name: "tabnew", usage: "[url]" },
-    { name: "tabclose", usage: "" },
-    { name: "tabnext", usage: "" },
-    { name: "tabprevious", usage: "" },
-    { name: "back", usage: "" },
-    { name: "forward", usage: "" },
-    { name: "reload", usage: "" },
-    { name: "find", usage: "<query>" },
-    { name: "yank", usage: "url|title|selection|markdown" },
-    { name: "ignore", usage: "[pattern]" },
-    { name: "set", usage: "keymap|enabled <value>" },
-    { name: "help", usage: "" },
-    { name: "home", usage: "[new]" },
+    { name: "open", usage: "<url>", description: "Open a URL or search query in the current tab." },
+    { name: "tabnew", usage: "[url]", description: "Open a new tab, optionally at a URL." },
+    { name: "tabclose", usage: "", description: "Close the active tab." },
+    { name: "tabnext", usage: "", description: "Activate the next tab." },
+    { name: "tabprevious", usage: "", description: "Activate the previous tab." },
+    { name: "back", usage: "", description: "Go back in history." },
+    { name: "forward", usage: "", description: "Go forward in history." },
+    { name: "reload", usage: "", description: "Reload the current page." },
+    { name: "find", usage: "<query>", description: "Find text on the current page." },
+    { name: "yank", usage: "url|title|selection|markdown", description: "Copy the URL, title, selection or Markdown link." },
+    { name: "ignore", usage: "[pattern]", description: "Add an ignore pattern, or open ignored-site settings." },
+    { name: "set", usage: "keymap|enabled <value>", description: "Change a setting: keymap or enabled." },
+    { name: "help", usage: "", description: "Open the in-page keybind help." },
+    { name: "home", usage: "[new]", description: "Open the elytra start page, or a new tab." },
 ];
 
 const SEARCH_BASE = "https://duckduckgo.com/?q=";
@@ -119,6 +122,18 @@ export function markdownLink(label: string, url: string): string {
     return `[${text}](${href})`;
 }
 
+function fuzzyMatch(pattern: string, candidate: string): boolean {
+    const needle = pattern.trim().toLowerCase();
+    if (!needle) return true;
+    const haystack = candidate.toLowerCase();
+    let index = 0;
+    for (const char of haystack) {
+        if (char === needle[index]) index += 1;
+        if (index === needle.length) return true;
+    }
+    return false;
+}
+
 export function parseCommand(raw: string): ParsedCommand | null {
     const trimmed = raw.trim().replace(/^:\s*/, "");
     if (!trimmed) return null;
@@ -132,9 +147,11 @@ export function commandCompletion(raw: string): CommandCompletion | null {
     if (!input.includes(" ")) {
         const prefix = input.trim().toLowerCase();
         const start = input.length - input.trimStart().length;
-        const candidates = COMMAND_SPECS.filter(spec => spec.name.startsWith(prefix)).map(spec => ({
+        const candidates = COMMAND_SPECS.filter(spec => fuzzyMatch(prefix, spec.name)).map(spec => ({
             value: spec.name,
             display: spec.usage ? `${spec.name} ${spec.usage}` : spec.name,
+            label: spec.name,
+            detail: spec.description,
         }));
         if (candidates.length === 0) return null;
         return { start, end: start + prefix.length, prefix, candidates };
@@ -143,7 +160,8 @@ export function commandCompletion(raw: string): CommandCompletion | null {
     const commandMatch = /^(\s*)(\S+)(\s+)([\s\S]*)$/.exec(input);
     if (!commandMatch) return null;
     const name = commandMatch[2].toLowerCase();
-    if (!COMMAND_SPECS.some(spec => spec.name === name)) return null;
+    const spec = COMMAND_SPECS.find(candidate => candidate.name === name);
+    if (!spec) return null;
     const args = commandMatch[4];
     const tokenMatch = /^(.*\s)?(\S*)$/.exec(args);
     const prefix = tokenMatch?.[2] ?? "";
@@ -159,7 +177,7 @@ export function commandCompletion(raw: string): CommandCompletion | null {
     const lowerPrefix = prefix.toLowerCase();
     const candidates = values
         .filter(value => value.startsWith(lowerPrefix))
-        .map(value => ({ value, display: value }));
+        .map(value => ({ value, display: value, label: value, detail: spec.description }));
     if (candidates.length === 0) return null;
     const start = input.length - prefix.length;
     return { start, end: input.length, prefix, candidates };

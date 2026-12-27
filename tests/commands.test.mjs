@@ -94,10 +94,11 @@ check(
 );
 check("command completion returns null for unknown commands", commandCompletion("zzz"), null);
 check("start page path targets extension newtab override", START_PAGE_PATH, "newtab.html");
+check("command completion includes home", commandCompletion("ho")?.candidates.map(candidate => candidate.value), ["home"]);
 check(
-    "command completion includes home",
-    commandCompletion("ho")?.candidates.map(candidate => candidate.value),
-    ["home"]
+    "command completion fuzzy matches command names",
+    commandCompletion("tbn")?.candidates.map(candidate => candidate.value),
+    ["tabnew", "tabnext"]
 );
 
 console.log(`commands: ${passed} passed, ${failed} failed`);

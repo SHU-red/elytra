@@ -6,6 +6,12 @@ type TabAction = "new" | "close" | "reopen" | "next" | "prev" | "first" | "last"
 type TabActionMessage = { type: "elytra:tabAction"; action: TabAction };
 type GoHomeMessage = { type: "elytra:goHome"; newTab: boolean };
 type OpenOptionsMessage = { type: "elytra:openOptions" };
+type SearchPlacesMessage = { type: "elytra:searchPlaces"; text: string; limit?: number };
+interface PlaceResult {
+    url: string;
+    title: string;
+    source: "history" | "bookmark";
+}
 
 const TAB_ACTIONS: Readonly<Record<string, true>> = {
     new: true,
@@ -46,6 +52,44 @@ function isOpenOptionsMessage(value: unknown): value is OpenOptionsMessage {
     if (typeof value !== "object" || value === null) return false;
     const message = value as { type?: unknown };
     return message.type === "elytra:openOptions";
+}
+
+function isSearchPlacesMessage(value: unknown): value is SearchPlacesMessage {
+    if (typeof value !== "object" || value === null) return false;
+    const message = value as { type?: unknown; text?: unknown; limit?: unknown };
+    return (
+        message.type === "elytra:searchPlaces" &&
+        typeof message.text === "string" &&
+        (message.limit === undefined || typeof message.limit === "number")
+    );
+}
+
+async function runSearchPlaces(text: string, limit = 30): Promise<PlaceResult[]> {
+    const query = text.trim();
+    const max = Math.max(1, Math.min(50, Math.floor(limit)));
+    const results: PlaceResult[] = [];
+    const seen = new Set<string>();
+    const add = (url: string | undefined, title: string | undefined, source: PlaceResult["source"]): void => {
+        if (results.length >= max || !url || !/^(https?|file|ftp):/i.test(url) || seen.has(url)) return;
+        seen.add(url);
+        results.push({ url, title: (title ?? "").trim() || url, source });
+    };
+    try {
+        if (browser.history?.search) {
+            const items = await browser.history.search({ text: query, startTime: 0, maxResults: max });
+            for (const item of items) add(item.url, item.title, "history");
+        }
+    } catch {}
+    try {
+        if (browser.bookmarks) {
+            const nodes =
+                !query && browser.bookmarks.getRecent
+                    ? await browser.bookmarks.getRecent(max)
+                    : await browser.bookmarks.search(query);
+            for (const node of nodes) add(node.url, node.title, "bookmark");
+        }
+    } catch {}
+    return results;
 }
 
 async function runTabAction(action: TabAction, windowId: number | undefined): Promise<{ ok: boolean; error?: string }> {
@@ -94,6 +138,14 @@ async function runGoHome(newTab: boolean): Promise<{ ok: boolean; error?: string
 }
 
 browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (isSearchPlacesMessage(message)) {
+        runSearchPlaces(message.text, message.limit).then(
+            results => sendResponse({ ok: true, results }),
+            (error: unknown) =>
+                sendResponse({ ok: false, error: error instanceof Error ? error.message : String(error) })
+        );
+        return true;
+    }
     if (isOpenOptionsMessage(message)) {
         const pending = browser.runtime.openOptionsPage
             ? Promise.resolve(browser.runtime.openOptionsPage())

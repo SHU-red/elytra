@@ -67,6 +67,12 @@ interface CommandCompletionState {
     index: number;
 }
 
+interface PlaceResult {
+    url: string;
+    title: string;
+    source: "history" | "bookmark";
+}
+
 interface CommandPrompt {
     kind: "url" | "command" | "regex";
     regexMode: "select" | "split" | null;
@@ -136,7 +142,7 @@ const BLOCK_SELECTOR =
 const SEMANTIC_CONTAINER_SELECTOR =
     "article, section, main, [role='article'], [role='region'], [role='main']";
 const CHROME_SELECTOR =
-    "nav, header, footer, aside, [role='navigation'], [role='banner'], [role='contentinfo'], [role='complementary'], #elytra-status, #elytra-hint-layer, #elytra-find, #elytra-command, #elytra-help, #elytra-info, #elytra-pending";
+    "nav, header, footer, aside, [role='navigation'], [role='banner'], [role='contentinfo'], [role='complementary'], #elytra-status, #elytra-hint-layer, #elytra-find, #elytra-command, #elytra-help, #elytra-info, #elytra-pending, #elytra-completion";
 const SELECTION_HIGHLIGHT = "elytra-selection";
 const FIND_EXCLUDED_SELECTOR =
     "script, style, noscript, textarea, input, select, option, svg, [contenteditable]:not([contenteditable='false'])";
@@ -216,6 +222,11 @@ function install(): void {
     let flashTimer = 0;
     let pendingKeysEl: HTMLDivElement | null = null;
     let keyInfoEl: HTMLDivElement | null = null;
+    let completionEl: HTMLDivElement | null = null;
+    let completionMenuEl: HTMLDivElement | null = null;
+    let completionDocEl: HTMLDivElement | null = null;
+    let placeSearchTimer = 0;
+    let placeSearchSeq = 0;
 
     function isEditable(el: Element | null): boolean {
         if (!el) return false;
@@ -421,9 +432,13 @@ function install(): void {
     function closeCommandPrompt(): void {
         const prompt = commandPrompt;
         if (!prompt) return;
+        clearTimeout(placeSearchTimer);
+        placeSearchTimer = 0;
+        placeSearchSeq += 1;
         prompt.input.blur();
         prompt.bar.remove();
         commandPrompt = null;
+        hideCompletionMenu();
         setStatusEditing(false);
     }
 
@@ -2129,6 +2144,118 @@ function install(): void {
         if (findState) updateFindQuery(findState.input.value);
     }
 
+    function ensureCompletionEl(): HTMLDivElement {
+        if (completionEl && completionEl.isConnected) return completionEl;
+        const root = document.createElement("div");
+        root.id = "elytra-completion";
+        root.className = "elytra-completion elytra-completion--hidden";
+        root.setAttribute("aria-hidden", "true");
+        const doc = document.createElement("div");
+        doc.className = "elytra-completion-doc elytra-completion-doc--hidden";
+        const menu = document.createElement("div");
+        menu.className = "elytra-completion-menu";
+        root.append(doc, menu);
+        document.documentElement.appendChild(root);
+        completionEl = root;
+        completionMenuEl = menu;
+        completionDocEl = doc;
+        return root;
+    }
+
+    function hideCompletionMenu(): void {
+        if (completionEl) completionEl.classList.add("elytra-completion--hidden");
+    }
+
+    function renderCompletionMenu(prompt: CommandPrompt): void {
+        if (
+            prompt.kind === "regex" ||
+            !prompt.completion ||
+            prompt.completion.candidates.length === 0
+        ) {
+            hideCompletionMenu();
+            return;
+        }
+        ensureCompletionEl();
+        if (!completionMenuEl || !completionDocEl || !completionEl) return;
+        const state = prompt.completion;
+        completionMenuEl.replaceChildren();
+        const rows = Math.min(state.candidates.length, 10);
+        completionMenuEl.style.gridTemplateRows = `repeat(${rows}, auto)`;
+        for (let index = 0; index < state.candidates.length; index++) {
+            const candidate = state.candidates[index];
+            const item = document.createElement("div");
+            item.className = "elytra-completion-item";
+            item.classList.toggle("is-selected", index === state.index);
+            item.textContent = candidate.label ?? candidate.display;
+            completionMenuEl.appendChild(item);
+        }
+        let active = state.index >= 0 ? state.candidates[state.index] : undefined;
+        if (!active && prompt.kind === "command") {
+            const token = prompt.input.value.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
+            active = state.candidates.find(candidate => candidate.value.toLowerCase() === token);
+        }
+        if (!active && prompt.kind === "url") active = state.candidates[0];
+        const detail = active?.detail?.trim() ?? "";
+        completionDocEl.textContent = detail;
+        completionDocEl.classList.toggle("elytra-completion-doc--hidden", detail.length === 0);
+        completionEl.classList.remove("elytra-completion--hidden");
+    }
+
+    function resetCommandCompletion(prompt: CommandPrompt): void {
+        if (prompt.kind === "command") {
+            const context = commandCompletion(prompt.input.value);
+            prompt.completion = context
+                ? {
+                      start: context.start,
+                      end: context.end,
+                      candidates: context.candidates,
+                      index: -1,
+                  }
+                : null;
+        } else if (prompt.kind === "url") {
+            prompt.completion = null;
+        }
+    }
+
+    function schedulePlaceSearch(prompt: CommandPrompt): void {
+        clearTimeout(placeSearchTimer);
+        placeSearchTimer = 0;
+        const seq = ++placeSearchSeq;
+        const text = prompt.input.value.trim();
+        placeSearchTimer = window.setTimeout(() => {
+            placeSearchTimer = 0;
+            browser.runtime
+                .sendMessage({ type: "elytra:searchPlaces", text, limit: 40 })
+                .then(
+                    response => {
+                        if (placeSearchSeq !== seq || commandPrompt !== prompt || prompt.kind !== "url") return;
+                        if (prompt.input.value.trim() !== text) return;
+                        const result = response as { ok?: boolean; results?: PlaceResult[] } | undefined;
+                        const results = Array.isArray(result?.results) ? result.results : [];
+                        prompt.completion =
+                            results.length === 0
+                                ? null
+                                : {
+                                      start: 0,
+                                      end: prompt.input.value.length,
+                                      candidates: results.slice(0, 40).map(item => ({
+                                          value: item.url,
+                                          display: item.title || item.url,
+                                          label: item.title || item.url,
+                                          detail: `${item.source === "bookmark" ? "bookmark" : "history"} · ${item.url}`,
+                                      })),
+                                      index: -1,
+                                  };
+                        updateCommandCompletionHint();
+                        renderCompletionMenu(prompt);
+                        refreshStatus();
+                    },
+                    () => {}
+                )
+                .catch(() => {});
+        }, 110);
+    }
+
     function updateCommandCompletionHint(): void {
         const prompt = commandPrompt;
         if (!prompt) return;
@@ -2136,56 +2263,46 @@ function install(): void {
             prompt.hint.textContent = prompt.regexMode === "split" ? "Enter split · Esc cancel" : "Enter select · Esc cancel";
             return;
         }
-        if (prompt.kind !== "command") {
-            prompt.hint.textContent =
-                prompt.newTab ? "Enter open in new tab · Esc cancel" : "Enter open · Esc cancel";
-            return;
-        }
-        if (prompt.completion) {
-            const active = prompt.completion.candidates[prompt.completion.index];
+        if (prompt.completion && prompt.completion.candidates.length > 0) {
+            const state = prompt.completion;
+            const active = state.candidates[state.index >= 0 ? state.index : 0];
+            if (prompt.kind === "url" && state.index < 0) {
+                prompt.hint.textContent = `Tab complete · ${state.candidates.length} place${state.candidates.length === 1 ? "" : "s"}`;
+                return;
+            }
+            if (prompt.kind === "command" && state.index < 0 && !prompt.input.value.trim()) {
+                prompt.hint.textContent = `Tab complete · ${state.candidates.length} commands`;
+                return;
+            }
             if (active) {
-                prompt.hint.textContent = `${active.display} ${prompt.completion.index + 1}/${prompt.completion.candidates.length}`;
+                const index = (state.index >= 0 ? state.index : 0) + 1;
+                prompt.hint.textContent = `${active.display} ${index}/${state.candidates.length}`;
                 return;
             }
         }
-        const context = commandCompletion(prompt.input.value);
-        if (context) {
-            if (!prompt.input.value.trim()) {
-                prompt.hint.textContent = `Tab complete · ${context.candidates.length} commands`;
-            } else {
-                prompt.hint.textContent = `${context.candidates[0].display} 1/${context.candidates.length}`;
-            }
+        if (prompt.kind !== "command") {
+            prompt.hint.textContent =
+                prompt.newTab ? "Enter open in new tab · Esc cancel" : "Enter open · Esc cancel";
             return;
         }
         prompt.hint.textContent = "Enter run · Esc cancel";
     }
 
     function cycleCommandCompletion(prompt: CommandPrompt, delta: 1 | -1): void {
-        if (prompt.kind !== "command") return;
+        if (prompt.kind === "regex") return;
+        const state = prompt.completion;
+        if (!state || state.candidates.length === 0) return;
         const input = prompt.input;
-        if (prompt.completion) {
-            const state = prompt.completion;
-            state.index = (state.index + delta + state.candidates.length) % state.candidates.length;
-            const next = state.candidates[state.index];
-            input.value = input.value.slice(0, state.start) + next.value + input.value.slice(state.end);
-            state.end = state.start + next.value.length;
-        } else {
-            const context = commandCompletion(input.value);
-            if (!context) return;
-            const index = delta > 0 ? 0 : context.candidates.length - 1;
-            const candidate = context.candidates[index];
-            input.value = input.value.slice(0, context.start) + candidate.value + input.value.slice(context.end);
-            prompt.completion = {
-                start: context.start,
-                end: context.start + candidate.value.length,
-                candidates: context.candidates,
-                index,
-            };
-        }
+        const length = state.candidates.length;
+        state.index = state.index < 0 ? (delta > 0 ? 0 : length - 1) : (state.index + delta + length) % length;
+        const next = state.candidates[state.index];
+        input.value = input.value.slice(0, state.start) + next.value + input.value.slice(state.end);
+        state.end = state.start + next.value.length;
         try {
             input.setSelectionRange(input.value.length, input.value.length);
         } catch {}
         updateCommandCompletionHint();
+        renderCompletionMenu(prompt);
         refreshStatus();
     }
 
@@ -2234,8 +2351,15 @@ function install(): void {
         bar.addEventListener("click", event => event.stopPropagation());
         bar.addEventListener("keydown", event => event.stopPropagation());
         input.addEventListener("input", () => {
-            if (!commandPrompt) return;
-            commandPrompt.completion = null;
+            const prompt = commandPrompt;
+            if (!prompt) return;
+            resetCommandCompletion(prompt);
+            if (prompt.kind === "url") {
+                hideCompletionMenu();
+                schedulePlaceSearch(prompt);
+            } else {
+                renderCompletionMenu(prompt);
+            }
             updateCommandCompletionHint();
             refreshStatus();
         });
@@ -2253,7 +2377,10 @@ function install(): void {
             newTab,
             completion: null,
         };
+        resetCommandCompletion(commandPrompt);
+        if (commandPrompt.kind === "url" && !commandPrompt.input.value.trim()) schedulePlaceSearch(commandPrompt);
         updateCommandCompletionHint();
+        renderCompletionMenu(commandPrompt);
         input.focus();
         input.select();
         refreshStatus();
@@ -2426,7 +2553,7 @@ function install(): void {
         root.appendChild(heading);
         const rows: Array<[string, string]> = [
             ["selection", "v select mode · V block hints · % whole page · s regex select · S split · o / i expand / shrink · y copy · Y copy link · Enter open · * search"],
-            ["command", "o URL · O new tab · : command · :help · gu / gU up / root · gh home"],
+            ["command", "o URL · O new tab · : command · Tab / Shift-Tab completion menu · :help · gu / gU up / root · gh home"],
             ["key info", "g / y / m / ' / z opens key popup and pending-key strip · Esc cancel"],
             ["yank", "yy url · yt title · ym markdown · ys selection · yf link · yF markdown link"],
             ["clipboard", "p open clipboard URL · P open in new tab · Esc cancel"],

@@ -77,6 +77,18 @@
         function commandInput() {
             return document.getElementById("elytra-command-input");
         }
+        function completionItems() {
+            return Array.from(document.querySelectorAll("#elytra-completion .elytra-completion-item"));
+        }
+        function completionDoc() {
+            return document.querySelector("#elytra-completion .elytra-completion-doc");
+        }
+        function shown(el) {
+            if (!el) return false;
+            const style = getComputedStyle(el);
+            const rect = el.getBoundingClientRect();
+            return style.display !== "none" && style.visibility !== "hidden" && rect.width > 0 && rect.height > 0;
+        }
         const FIND_HIGHLIGHT_NAMES = ["elytra-find", "elytra-find-link", "elytra-find-active", "elytra-find-active-link"];
         function highlightRanges(name) {
             const highlight = CSS.highlights.get(name);
@@ -210,6 +222,14 @@
 
             press(":");
             const completionInput = commandInput();
+            check(
+                "colon opens the Helix-style completion menu with all commands",
+                shown(document.getElementById("elytra-completion")) &&
+                    completionItems().length === 14 &&
+                    completionItems()[0]?.textContent === "open" &&
+                    !shown(completionDoc()),
+                `shown=${shown(document.getElementById("elytra-completion"))} items=${completionItems().length} first=${completionItems()[0]?.textContent ?? "missing"} doc=${shown(completionDoc())}`
+            );
             if (completionInput) {
                 completionInput.value = "ta";
                 completionInput.dispatchEvent(new Event("input", { bubbles: true }));
@@ -223,6 +243,12 @@
                     Boolean(completionHint?.textContent?.includes("1/4")),
                 `info=${statusInfo()} hint=${completionHint?.textContent ?? "missing"}`
             );
+            check(
+                "typing filters the completion menu without preselecting",
+                completionItems().map(item => item.textContent).join(",") === "tabnew,tabclose,tabnext,tabprevious" &&
+                    completionItems().every(item => !item.classList.contains("is-selected")),
+                `items=${completionItems().map(item => item.textContent).join(",")}`
+            );
             const tabComplete = completionInput ? press("Tab", { target: completionInput }) : null;
             check(
                 "Tab completes the command name",
@@ -231,11 +257,20 @@
                     completionInput.value === "tabnew",
                 `prevented=${tabComplete?.defaultPrevented} value=${completionInput?.value ?? "missing"}`
             );
+            check(
+                "Tab highlights the candidate and shows command docs",
+                completionItems().length === 4 &&
+                    completionItems()[0]?.classList.contains("is-selected") &&
+                    (completionDoc()?.textContent ?? "").includes("Open a new tab"),
+                `items=${completionItems().length} selected=${completionItems()[0]?.className ?? "none"} doc=${completionDoc()?.textContent ?? "missing"}`
+            );
             if (completionInput) press("Tab", { target: completionInput });
             check(
                 "repeated Tab cycles command completions",
-                completionInput?.value === "tabclose",
-                `value=${completionInput?.value ?? "missing"}`
+                completionInput?.value === "tabclose" &&
+                    completionItems()[1]?.classList.contains("is-selected") &&
+                    (completionDoc()?.textContent ?? "").includes("Close the active tab"),
+                `value=${completionInput?.value ?? "missing"} doc=${completionDoc()?.textContent ?? "missing"}`
             );
             if (completionInput) press("Tab", { target: completionInput, shift: true });
             check(
@@ -245,9 +280,11 @@
             );
             if (completionInput) press("Escape", { target: completionInput });
             check(
-                "escape cancels command completion",
-                !document.getElementById("elytra-command") && statusMode() === "NOR",
-                `bar=${Boolean(document.getElementById("elytra-command"))} mode=${statusMode()}`
+                "escape cancels command completion and hides the menu",
+                !document.getElementById("elytra-command") &&
+                    !shown(document.getElementById("elytra-completion")) &&
+                    statusMode() === "NOR",
+                `bar=${Boolean(document.getElementById("elytra-command"))} menu=${shown(document.getElementById("elytra-completion"))} mode=${statusMode()}`
             );
 
             press(":");

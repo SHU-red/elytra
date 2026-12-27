@@ -42,10 +42,41 @@ interface ElytraTabs {
     remove(tabId: number): Promise<void>;
 }
 
+interface ElytraHistoryItem {
+    id?: string;
+    url?: string;
+    title?: string;
+    lastVisitTime?: number;
+    visitCount?: number;
+}
+
+interface ElytraHistory {
+    search(query: { text: string; startTime?: number; endTime?: number; maxResults?: number }): Promise<ElytraHistoryItem[]>;
+}
+
+interface ElytraBookmarkNode {
+    id?: string;
+    title?: string;
+    url?: string;
+    type?: string;
+    dateAdded?: number;
+    children?: ElytraBookmarkNode[];
+}
+
+interface ElytraBookmarks {
+    search(
+        query: string | { query?: string; url?: string; title?: string },
+        numberOfItems?: number
+    ): Promise<ElytraBookmarkNode[]>;
+    getRecent?(numberOfItems: number): Promise<ElytraBookmarkNode[]>;
+}
+
 interface WebExtensionBrowser {
     runtime: ElytraRuntime;
     storage: ElytraStorage;
     tabs: ElytraTabs;
+    history?: ElytraHistory;
+    bookmarks?: ElytraBookmarks;
 }
 
 declare const browser: WebExtensionBrowser;

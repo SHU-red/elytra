@@ -29,7 +29,7 @@ Requires **Ladybird 2026.52+**.
 - **Input & selection** — `i` / `gi` focus first field; `v` Helix selection mode (`%` main content, `s` regex select, `S` split, `o` / `i` expand / shrink semantic blocks); `V` smart block hints; `y` copy, `Y` copy link, `Enter` open, `*` search selection.
 - **Clipboard & yank** — `yy` URL, `yt` title, `ym` Markdown, `ys` selection; `p` / `P` open clipboard URL.
 - **Find** — `/` forward, `?` backward, `*` selection, `Enter` lock/open link, `n` / `N` matches, clickable match rail, `zz` / `zt` / `zb` align.
-- **Command & URL** — `o` / `O` prompt prefilled with current URL, `:` command line with `Tab` completion, `gu` / `gU` path up/root, `gh` / `gH` elytra start page (search form + full keybinds), `:home [new]`.
+- **Command & URL** — `o` / `O` prompt prefilled with current URL and Helix-style completion menu over browser history/bookmarks; `:` command menu with fuzzy command list, docs box and `Tab` / `Shift-Tab` cycling; `gu` / `gU` path up/root, `gh` / `gH` elytra start page (search form + full keybinds), `:home [new]`.
 - **Navigation & modes** — scroll container aware (`j/k/h/l`, `Ctrl-d/u`, `Ctrl-f/b`, `gg/ge/G`), Helix-style key info popup and pending-key strip for `g`/`y`/`m`/`'`/`z`, marks (`m{a-z}`, `'{a-z}`, `''`), tabs (`t/x/X`, `gt/gT`, `g0/g$`), `Shift-Esc` pause, ignore lists, markdown/path/port wildcards, clickable status bar, open shadow DOM support.
 
 Full keybind table lives in Options; `g?` or `:help` opens the in-page reference. Preset: **Helix (`hx`, default)** / **Vim (`vim`)**.

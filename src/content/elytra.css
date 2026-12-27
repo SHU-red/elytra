@@ -13,7 +13,8 @@
 #elytra-find-crosshair,
 #elytra-find-link-badge,
 #elytra-info,
-#elytra-pending {
+#elytra-pending,
+#elytra-completion {
     --hx-bg: #3b224c;
     --hx-bg-alt: #281733;
     --hx-bg-elev: #452859;
@@ -464,6 +465,73 @@
 
 #elytra-info.elytra-info--hidden {
     display: none !important;
+}
+
+#elytra-completion {
+    position: fixed !important;
+    left: 10px !important;
+    bottom: 38px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 6px !important;
+    align-items: flex-start !important;
+    max-width: calc(100vw - 20px) !important;
+    z-index: 2147483647 !important;
+    pointer-events: none !important;
+    user-select: none !important;
+}
+
+#elytra-completion.elytra-completion--hidden {
+    display: none !important;
+}
+
+.elytra-completion-doc {
+    max-width: min(480px, calc(100vw - 20px)) !important;
+    box-sizing: border-box !important;
+    padding: 7px 11px !important;
+    background: var(--hx-bg-alt) !important;
+    color: var(--hx-lilac) !important;
+    border: 1px solid var(--hx-lilac) !important;
+    border-radius: 3px !important;
+    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.5) !important;
+    font: 500 12px/1.4 var(--hx-font) !important;
+    white-space: pre-wrap !important;
+}
+
+.elytra-completion-doc.elytra-completion-doc--hidden {
+    display: none !important;
+}
+
+.elytra-completion-menu {
+    display: grid !important;
+    grid-auto-flow: column !important;
+    grid-auto-columns: max-content !important;
+    column-gap: 18px !important;
+    row-gap: 2px !important;
+    max-width: calc(100vw - 20px) !important;
+    box-sizing: border-box !important;
+    padding: 6px 10px !important;
+    background: var(--hx-bg-alt) !important;
+    color: var(--hx-lilac) !important;
+    border: 1px solid rgba(219, 191, 239, 0.35) !important;
+    border-radius: 3px !important;
+    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.5) !important;
+    font: 500 12px/1.35 var(--hx-font) !important;
+    overflow: hidden !important;
+}
+
+.elytra-completion-item {
+    padding: 1px 5px !important;
+    border-radius: 3px !important;
+    color: var(--hx-lilac) !important;
+    white-space: nowrap !important;
+}
+
+.elytra-completion-item.is-selected {
+    background: var(--hx-honey) !important;
+    color: #2a1704 !important;
+    -webkit-text-fill-color: #2a1704 !important;
+    font-weight: 800 !important;
 }
 
 .elytra-info-title {
