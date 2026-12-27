@@ -4,7 +4,8 @@
    Readability rule: hints and mode badges use dark purple surfaces with light text; bright accents
    (honey/lilac/mint) are used only for text, borders and glows — never as a background behind white text. */
 #elytra-status,
-#elytra-hint-layer {
+#elytra-hint-layer,
+#elytra-find {
     --hx-bg: #3b224c;
     --hx-bg-alt: #281733;
     --hx-bg-elev: #452859;
@@ -67,24 +68,46 @@
     border-color: rgba(239, 186, 93, 0.52) !important;
 }
 
+.elytra-status-mode[data-mode="find"] {
+    color: var(--hx-lavender) !important;
+    border-color: rgba(164, 160, 232, 0.56) !important;
+}
+
+.elytra-status-mode[data-mode="off"] {
+    color: var(--hx-silver) !important;
+    background: var(--hx-bg-alt) !important;
+    border-color: rgba(90, 89, 119, 0.65) !important;
+}
+
+.elytra-status-action {
+    pointer-events: auto !important;
+    cursor: pointer !important;
+    transition: background 120ms ease, border-color 120ms ease !important;
+}
+
+.elytra-status-action:hover {
+    background: rgba(69, 40, 89, 0.72) !important;
+    color: var(--hx-white) !important;
+}
+
 .elytra-status-brand {
     color: var(--hx-lilac) !important;
     font-weight: 700 !important;
     font-size: 14px !important;
     letter-spacing: -0.01em !important;
+    padding: 2px 5px !important;
+    margin: 0 -5px !important;
+    border-radius: 5px !important;
 }
 
 .elytra-status-preset {
     color: var(--hx-honey) !important;
     font-weight: 700 !important;
-    pointer-events: auto !important;
-    cursor: pointer !important;
     padding: 2px 8px !important;
     margin: 0 -3px !important;
     border-radius: 5px !important;
     background: rgba(69, 40, 89, 0.55) !important;
     border: 1px solid rgba(239, 186, 93, 0.38) !important;
-    transition: background 120ms ease, color 120ms ease, border-color 120ms ease !important;
 }
 
 .elytra-status-preset:hover {
@@ -94,7 +117,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .elytra-status-preset {
+    .elytra-status-action {
         transition: none !important;
     }
 }
@@ -107,17 +130,55 @@
     color: var(--hx-fg) !important;
     overflow: hidden !important;
     text-overflow: ellipsis !important;
-    max-width: 48vw !important;
+    max-width: 42vw !important;
+    padding: 2px 6px !important;
+    margin: 0 -6px !important;
+    border-radius: 5px !important;
 }
 
 .elytra-status-spacer {
     flex: 1 1 auto !important;
 }
 
+.elytra-status-site {
+    font-size: 11px !important;
+    padding: 2px 8px !important;
+    border-radius: 999px !important;
+    background: rgba(69, 40, 89, 0.42) !important;
+    border: 1px solid rgba(219, 191, 239, 0.24) !important;
+    color: var(--hx-fg) !important;
+    max-width: 30vw !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+}
+
+.elytra-status-site.is-ignored {
+    color: var(--hx-honey) !important;
+    background: var(--hx-bg-alt) !important;
+    border-color: rgba(239, 186, 93, 0.58) !important;
+}
+
+.elytra-status-site.is-ignored:hover {
+    color: var(--hx-white) !important;
+    border-color: var(--hx-honey) !important;
+}
+
+.elytra-status-find {
+    font-size: 11px !important;
+    padding: 2px 8px !important;
+    border-radius: 5px !important;
+    color: var(--hx-honey) !important;
+    background: rgba(69, 40, 89, 0.42) !important;
+    border: 1px solid rgba(239, 186, 93, 0.34) !important;
+}
+
 .elytra-status-info {
     color: var(--hx-silver) !important;
     overflow: hidden !important;
     text-overflow: ellipsis !important;
+    padding: 2px 6px !important;
+    margin: 0 -6px !important;
+    border-radius: 5px !important;
 }
 
 #elytra-hint-layer {
@@ -176,4 +237,83 @@
 .elytra-hint--active {
     border-color: var(--hx-honey) !important;
     box-shadow: 0 0 0 1px rgba(40, 23, 51, 0.95), 0 0 0 2px rgba(239, 186, 93, 0.55), 0 3px 12px rgba(0, 0, 0, 0.5) !important;
+}
+
+#elytra-find {
+    position: fixed !important;
+    right: 14px !important;
+    bottom: 46px !important;
+    z-index: 2147483647 !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    max-width: min(560px, calc(100vw - 28px)) !important;
+    box-sizing: border-box !important;
+    padding: 7px 10px !important;
+    background: linear-gradient(180deg, #281733 0%, #1d1129 100%) !important;
+    color: var(--hx-lilac) !important;
+    border: 1px solid rgba(219, 191, 239, 0.4) !important;
+    border-radius: 10px !important;
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(219, 191, 239, 0.08) !important;
+    font: 600 13px/1.2 var(--hx-font) !important;
+    pointer-events: auto !important;
+    user-select: none !important;
+}
+
+#elytra-find.elytra-find--hidden {
+    display: none !important;
+}
+
+.elytra-find-prefix {
+    color: var(--hx-honey) !important;
+    font-weight: 800 !important;
+    font-size: 15px !important;
+}
+
+#elytra-find-input {
+    width: 240px !important;
+    max-width: 42vw !important;
+    box-sizing: border-box !important;
+    padding: 4px 8px !important;
+    background: var(--hx-bg-alt) !important;
+    color: var(--hx-white) !important;
+    border: 1px solid rgba(219, 191, 239, 0.26) !important;
+    border-radius: 6px !important;
+    font: inherit !important;
+    outline: none !important;
+}
+
+#elytra-find-input::placeholder {
+    color: var(--hx-muted) !important;
+}
+
+#elytra-find-input:focus {
+    border-color: var(--hx-honey) !important;
+    box-shadow: 0 0 0 2px rgba(239, 186, 93, 0.25) !important;
+}
+
+.elytra-find-count {
+    color: var(--hx-honey) !important;
+    font-variant-numeric: tabular-nums !important;
+    min-width: 40px !important;
+    text-align: right !important;
+}
+
+.elytra-find-hint {
+    color: var(--hx-muted) !important;
+    font-size: 11px !important;
+    white-space: nowrap !important;
+}
+
+.elytra-find-match {
+    background-color: #452859 !important;
+    color: #ffffff !important;
+    border-radius: 2px !important;
+    box-shadow: 0 0 0 1px rgba(219, 191, 239, 0.55) !important;
+}
+
+.elytra-find-match--active {
+    background-color: #281733 !important;
+    color: #ffffff !important;
+    box-shadow: 0 0 0 2px #efba5d !important;
 }

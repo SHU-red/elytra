@@ -27,21 +27,47 @@
                     <input type="radio" name="keymap" value="helix" checked>
                     <span class="choice-body">
                         <span class="choice-title">Helix <span class="pill">default</span></span>
-                        <span class="choice-desc"><code>gg</code>/<code>ge</code> top/bottom · <code>i</code>/<code>gi</code> focus first input · <code>f</code>/<code>F</code> link hints · <code>gw</code> hint alias · <code>Ctrl-d</code>/<code>Ctrl-u</code> half page.</span>
+                        <span class="choice-desc"><code>gg</code>/<code>ge</code> top/bottom · <code>i</code>/<code>gi</code> focus first input · <code>f</code>/<code>F</code> link hints · <code>gw</code> hint alias · <code>/</code> find, <code>n</code>/<code>N</code> matches · <code>Shift-Esc</code> pause tab · <code>Ctrl-d</code>/<code>Ctrl-u</code> half page.</span>
                     </span>
                 </label>
                 <label class="choice">
                     <input type="radio" name="keymap" value="vim">
                     <span class="choice-body">
                         <span class="choice-title">Vim (Neovim)</span>
-                        <span class="choice-desc"><code>gg</code>/<code>G</code> top/bottom · <code>gi</code> focus first input · <code>f</code>/<code>F</code> link hints · <code>Ctrl-d</code>/<code>Ctrl-u</code> half page.</span>
+                        <span class="choice-desc"><code>gg</code>/<code>G</code> top/bottom · <code>gi</code> focus first input · <code>f</code>/<code>F</code> link hints · <code>/</code> find, <code>n</code>/<code>N</code> matches · <code>Shift-Esc</code> pause tab · <code>Ctrl-d</code>/<code>Ctrl-u</code> half page.</span>
                     </span>
                 </label>
             </form>
             <p id="save-status" class="save-status" role="status"></p>
         </section>
 
-        <footer class="foot">elytra <span class="dot">·</span> Helix palette <span class="dot">·</span> v0.1.2</footer>
+        <section class="card" aria-labelledby="behavior-title">
+            <div class="card-head">
+                <h2 id="behavior-title">Behavior</h2>
+                <span class="badge">on by default</span>
+            </div>
+            <label class="choice toggle-row">
+                <input type="checkbox" id="enabled-toggle" name="enabled" checked>
+                <span class="choice-body">
+                    <span class="choice-title">Enable elytra on all pages</span>
+                    <span class="choice-desc">Turn keybinds on or off everywhere. When off, the status bar stays visible in <code>OFF</code> mode so you can open settings or manage ignored sites. Press <code>Shift-Esc</code> on a page to pause just that tab until reload.</span>
+                </span>
+            </label>
+            <p class="hint statusbar-hint">Status bar controls: click <code>NOR</code> to pause/resume the tab, <code>elytra</code> to open settings, <code>helix</code>/<code>vim</code> to switch presets, the host/path to copy the URL, <code>ignore site</code> to toggle the current hostname, <code>find</code> to open search, or the right-side info to search/jump.</p>
+            <p id="behavior-status" class="save-status" role="status"></p>
+        </section>
+
+        <section class="card" aria-labelledby="ignored-title">
+            <div class="card-head">
+                <h2 id="ignored-title">Ignored sites</h2>
+                <span class="badge">wildcard: *</span>
+            </div>
+            <p class="hint">One pattern per line. Matches <strong>hostname + pathname</strong>; scheme, port, query and hash are ignored. <code>example.com</code> = exact host, <code>*.example.com</code> = subdomains only, <code>example.com/admin/*</code> = path glob, <code>*</code> = all sites. Hosts are case-insensitive; paths are case-sensitive. Ignored pages keep the status bar in <code>OFF</code> mode and show the matching pattern.</p>
+            <textarea id="ignored-patterns" rows="6" spellcheck="false" placeholder="mail.google.com&#10;*.bank.example&#10;github.com/*/pull/*"></textarea>
+            <p id="ignored-status" class="save-status" role="status"></p>
+        </section>
+
+        <footer class="foot">elytra <span class="dot">·</span> Helix palette <span class="dot">·</span> v0.2.0</footer>
     </main>
     <script src="options.js"></script>
 </body>

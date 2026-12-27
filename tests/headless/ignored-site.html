@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Elytra ignored wildcard test</title>
+    <style>
+        body { margin: 24px; font: 16px/1.5 sans-serif; }
+        .filler { height: 2000px; }
+    </style>
+</head>
+<body>
+    <img src="/slow.png" alt="" width="1" height="1">
+    <h1>Ignored site (wildcard)</h1>
+    <p>This page is seeded as ignored by <code>127.0.0.1/ignored-*</code>.</p>
+    <div class="filler">filler content for scrolling</div>
+    <pre id="results"></pre>
+    <script>
+        const lines = [];
+        const results = document.getElementById("results");
+        let pageKeydowns = 0;
+        window.addEventListener("keydown", () => {
+            pageKeydowns += 1;
+        });
+
+        function check(name, condition, detail = "") {
+            lines.push(`${condition ? "PASS" : "FAIL"} ${name}${detail ? `: ${detail}` : ""}`);
+        }
+        function press(key, options = {}) {
+            const event = new KeyboardEvent("keydown", {
+                key,
+                bubbles: true,
+                cancelable: true,
+                shiftKey: Boolean(options.shift),
+                ctrlKey: Boolean(options.ctrl),
+            });
+            window.dispatchEvent(event);
+            return event;
+        }
+        function statusMode() {
+            return document.querySelector("#elytra-status .elytra-status-mode")?.textContent ?? "";
+        }
+        function finish() {
+            const failures = lines.filter(line => line.startsWith("FAIL"));
+            lines.push(failures.length === 0 ? "SUMMARY: ALL PASS" : `SUMMARY: ${failures.length} FAILED`);
+            results.textContent = lines.join("\n");
+        }
+        function runTests() {
+            const modeEl = document.querySelector("#elytra-status .elytra-status-mode");
+            const siteEl = document.querySelector("#elytra-status .elytra-status-site");
+            const brandEl = document.querySelector("#elytra-status .elytra-status-brand");
+            const infoEl = document.querySelector("#elytra-status .elytra-status-info");
+            check("status bar remains visible on ignored page", Boolean(document.getElementById("elytra-status")));
+            check(
+                "ignored page starts in OFF mode",
+                statusMode() === "OFF" && modeEl?.dataset.mode === "off",
+                `${statusMode()} | ${modeEl?.dataset.mode}`
+            );
+            check(
+                "matched wildcard pattern is shown",
+                (siteEl?.textContent ?? "").includes("ignored: 127.0.0.1/ignored-*") &&
+                    Boolean(siteEl?.classList.contains("is-ignored")),
+                siteEl?.textContent ?? "missing"
+            );
+            const siteStyle = siteEl ? getComputedStyle(siteEl) : null;
+            check(
+                "matched pattern is highlighted in honey",
+                siteStyle?.color === "rgb(239, 186, 93)",
+                siteStyle?.color ?? "missing"
+            );
+            check(
+                "ignored status controls stay clickable",
+                getComputedStyle(siteEl).pointerEvents === "auto" &&
+                    getComputedStyle(brandEl).pointerEvents === "auto" &&
+                    getComputedStyle(infoEl).pointerEvents === "auto",
+                `${getComputedStyle(siteEl).pointerEvents}/${getComputedStyle(brandEl).pointerEvents}/${getComputedStyle(infoEl).pointerEvents}`
+            );
+            const before = pageKeydowns;
+            const f = press("f");
+            check(
+                "ignored page does not intercept keybinds",
+                !f.defaultPrevented &&
+                    document.querySelectorAll("#elytra-hint-layer .elytra-hint").length === 0 &&
+                    pageKeydowns === before + 1,
+                `prevented=${f.defaultPrevented} keydowns=${pageKeydowns}`
+            );
+            const beforeShift = pageKeydowns;
+            const shiftEsc = press("Escape", { shift: true });
+            check(
+                "shift-esc stays native on ignored page",
+                !shiftEsc.defaultPrevented && statusMode() === "OFF" && pageKeydowns === beforeShift + 1,
+                `prevented=${shiftEsc.defaultPrevented} mode=${statusMode()} keydowns=${pageKeydowns}`
+            );
+            finish();
+        }
+
+        const started = Date.now();
+        (function waitForOff() {
+            if (statusMode() === "OFF") {
+                runTests();
+                return;
+            }
+            if (Date.now() - started > 1500) {
+                lines.push(`FAIL status never became OFF: ${statusMode()}`);
+                finish();
+                return;
+            }
+            setTimeout(waitForOff, 25);
+        })();
+    </script>
+</body>
+</html>

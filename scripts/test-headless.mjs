@@ -46,28 +46,42 @@ try {
     await helixProfile?.cleanup();
 }
 
-let vimProfile = null;
-try {
-    vimProfile = await createProfile(ladybird.flatpak);
-    // Warm-up run creates the profile UUID binding; then seed storage.local.keymap and test the real read path.
-    const warmUp = await runText(ladybird, {
-        extDir: stage.dir,
-        profileDir: vimProfile.dir,
-        url: `${server.baseUrl}/blank.html`,
-    });
-    if (warmUp.code !== 0) {
-        console.error(warmUp.output);
-        throw new Error("vim preset warm-up run failed");
+async function runSeeded(label, seed, pagePath) {
+    let profile = null;
+    try {
+        profile = await createProfile(ladybird.flatpak);
+        // Warm-up run creates the profile UUID binding; then seed storage.local and test the real read path.
+        const warmUp = await runText(ladybird, {
+            extDir: stage.dir,
+            profileDir: profile.dir,
+            url: `${server.baseUrl}/blank.html`,
+        });
+        if (warmUp.code !== 0) {
+            console.error(warmUp.output);
+            throw new Error(`${label} warm-up run failed`);
+        }
+        await seedStorage(profile.dir, extensionId, seed);
+        const result = await runText(ladybird, {
+            extDir: stage.dir,
+            profileDir: profile.dir,
+            url: `${server.baseUrl}/${pagePath}`,
+        });
+        return summarize(label, result.output);
+    } finally {
+        await profile?.cleanup();
     }
-    await seedStorage(vimProfile.dir, extensionId, { keymap: "vim" });
-    const vim = await runText(ladybird, {
-        extDir: stage.dir,
-        profileDir: vimProfile.dir,
-        url: `${server.baseUrl}/vim-test.html`,
-    });
-    ok = summarize("vim", vim.output) && ok;
+}
+
+try {
+    ok = (await runSeeded("vim", { keymap: "vim" }, "vim-test.html")) && ok;
+    ok =
+        (await runSeeded(
+            "ignore",
+            { ignoredPatterns: ["*.example.com", "127.0.0.1/ignored-*"] },
+            "ignored-site.html"
+        )) && ok;
+    ok = (await runSeeded("disabled", { enabled: false }, "off-test.html")) && ok;
 } finally {
-    await vimProfile?.cleanup();
     await stage.cleanup();
     await server.close();
 }

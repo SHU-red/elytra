@@ -4,6 +4,8 @@
 
 interface ElytraRuntime {
     sendMessage(message: unknown): Promise<unknown>;
+    getURL(path: string): string;
+    openOptionsPage?: () => Promise<void> | void;
     onMessage: {
         addListener(
             listener: (message: unknown, sender: unknown, sendResponse: (response?: unknown) => void) => boolean | void

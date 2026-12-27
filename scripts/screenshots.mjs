@@ -73,7 +73,7 @@ try {
         url: `moz-extension://${uuid}/options.html`,
         outPath: optionsPath,
         width: 900,
-        height: 760,
+        height: 1100,
         delay: 1,
     });
     if (options.code !== 0) throw new Error(`options screenshot failed:\n${options.output}`);

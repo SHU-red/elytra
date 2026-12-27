@@ -52,6 +52,20 @@
         function statusPreset() {
             return document.querySelector("#elytra-status .elytra-status-preset")?.textContent ?? "";
         }
+        function statusInfo() {
+            return document.querySelector("#elytra-status .elytra-status-info")?.textContent ?? "";
+        }
+        function pressRaw(key, options = {}) {
+            const event = new KeyboardEvent("keydown", {
+                key,
+                bubbles: true,
+                cancelable: true,
+                shiftKey: Boolean(options.shift),
+                ctrlKey: Boolean(options.ctrl),
+            });
+            (options.target ?? window).dispatchEvent(event);
+            return event;
+        }
         function finish() {
             const failures = lines.filter(line => line.startsWith("FAIL"));
             lines.push(failures.length === 0 ? "SUMMARY: ALL PASS" : `SUMMARY: ${failures.length} FAILED`);
@@ -85,6 +99,43 @@
             check("gi focuses first input", document.activeElement === firstInput, document.activeElement?.id ?? "");
             press("Escape", { target: firstInput });
             check("escape returns to normal", document.activeElement === document.body && statusMode() === "NOR", `${statusMode()}`);
+
+            press("Escape", { shift: true });
+            check("shift-esc pauses in vim preset", statusMode() === "OFF", statusMode());
+            press("Escape", { shift: true });
+            check("shift-esc resumes in vim preset", statusMode() === "NOR", statusMode());
+
+            const siteEl = document.querySelector("#elytra-status .elytra-status-site");
+            siteEl?.click();
+            check("site chip ignores current site in vim preset", statusMode() === "OFF", statusMode());
+            siteEl?.click();
+            check("site chip re-enables current site in vim preset", statusMode() === "NOR", statusMode());
+
+            press("/");
+            const findInput = document.getElementById("elytra-find-input");
+            check("slash opens search in vim preset", Boolean(findInput) && statusMode() === "FIND", statusMode());
+            if (findInput) {
+                findInput.value = "link";
+                findInput.dispatchEvent(new Event("input", { bubbles: true }));
+                const found = document.querySelectorAll(".elytra-find-match").length;
+                check("search highlights matches in vim preset", found === 2, `matches=${found}`);
+                pressRaw("Enter", { target: findInput });
+                const next = Array.from(document.querySelectorAll(".elytra-find-match")).findIndex(el =>
+                    el.classList.contains("elytra-find-match--active")
+                );
+                check("enter jumps through search in vim preset", next === 1, `active=${next}`);
+                press("n");
+                const wrapped = Array.from(document.querySelectorAll(".elytra-find-match")).findIndex(el =>
+                    el.classList.contains("elytra-find-match--active")
+                );
+                check("n jumps through search in vim preset", wrapped === 0, `active=${wrapped}`);
+                press("Escape");
+                check(
+                    "escape clears search in vim preset",
+                    document.querySelectorAll(".elytra-find-match").length === 0 && statusMode() === "NOR",
+                    `${document.querySelectorAll(".elytra-find-match").length} | ${statusMode()} | ${statusInfo()}`
+                );
+            }
             finish();
         }
 

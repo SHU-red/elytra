@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Elytra global off test</title>
+    <style>
+        body { margin: 24px; font: 16px/1.5 sans-serif; }
+        .filler { height: 2000px; }
+    </style>
+</head>
+<body>
+    <img src="/slow.png" alt="" width="1" height="1">
+    <h1>Globally disabled test</h1>
+    <p>The profile is seeded with <code>enabled: false</code>.</p>
+    <div class="filler">filler content for scrolling</div>
+    <pre id="results"></pre>
+    <script>
+        const lines = [];
+        const results = document.getElementById("results");
+        let pageKeydowns = 0;
+        window.addEventListener("keydown", () => {
+            pageKeydowns += 1;
+        });
+
+        function check(name, condition, detail = "") {
+            lines.push(`${condition ? "PASS" : "FAIL"} ${name}${detail ? `: ${detail}` : ""}`);
+        }
+        function press(key, options = {}) {
+            const event = new KeyboardEvent("keydown", {
+                key,
+                bubbles: true,
+                cancelable: true,
+                shiftKey: Boolean(options.shift),
+                ctrlKey: Boolean(options.ctrl),
+            });
+            window.dispatchEvent(event);
+            return event;
+        }
+        function statusMode() {
+            return document.querySelector("#elytra-status .elytra-status-mode")?.textContent ?? "";
+        }
+        function statusInfo() {
+            return document.querySelector("#elytra-status .elytra-status-info")?.textContent ?? "";
+        }
+        function finish() {
+            const failures = lines.filter(line => line.startsWith("FAIL"));
+            lines.push(failures.length === 0 ? "SUMMARY: ALL PASS" : `SUMMARY: ${failures.length} FAILED`);
+            results.textContent = lines.join("\n");
+        }
+        function runTests() {
+            const modeEl = document.querySelector("#elytra-status .elytra-status-mode");
+            const siteEl = document.querySelector("#elytra-status .elytra-status-site");
+            check("status bar remains visible when globally disabled", Boolean(document.getElementById("elytra-status")));
+            check(
+                "global off shows OFF mode",
+                statusMode() === "OFF" && modeEl?.dataset.mode === "off",
+                `${statusMode()} | ${modeEl?.dataset.mode}`
+            );
+            check(
+                "global off explains itself in status info",
+                statusInfo().includes("disabled"),
+                statusInfo()
+            );
+            check(
+                "global off shows off site chip",
+                (siteEl?.textContent ?? "") === "off" && Boolean(siteEl?.classList.contains("is-ignored")),
+                siteEl?.textContent ?? "missing"
+            );
+            const before = pageKeydowns;
+            const f = press("f");
+            check(
+                "global off does not intercept keybinds",
+                !f.defaultPrevented &&
+                    document.querySelectorAll("#elytra-hint-layer .elytra-hint").length === 0 &&
+                    pageKeydowns === before + 1,
+                `prevented=${f.defaultPrevented} keydowns=${pageKeydowns}`
+            );
+            const beforeShift = pageKeydowns;
+            const shiftEsc = press("Escape", { shift: true });
+            check(
+                "shift-esc stays native when globally off",
+                !shiftEsc.defaultPrevented && statusMode() === "OFF" && pageKeydowns === beforeShift + 1,
+                `prevented=${shiftEsc.defaultPrevented} keydowns=${pageKeydowns}`
+            );
+            finish();
+        }
+
+        const started = Date.now();
+        (function waitForOff() {
+            if (statusMode() === "OFF" && statusInfo().includes("disabled")) {
+                runTests();
+                return;
+            }
+            if (Date.now() - started > 1500) {
+                lines.push(`FAIL status never became OFF/disabled: ${statusMode()} | ${statusInfo()}`);
+                finish();
+                return;
+            }
+            setTimeout(waitForOff, 25);
+        })();
+    </script>
+</body>
+</html>

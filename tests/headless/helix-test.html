@@ -211,6 +211,151 @@
             press("d", { ctrl: true });
             check("ctrl-d scrolls half page", scrollY > innerHeight * 0.4 && scrollY < innerHeight * 0.6, `scrollY=${scrollY} innerHeight=${innerHeight}`);
 
+            const modeEl = statusBadge();
+            const brandEl = document.querySelector("#elytra-status .elytra-status-brand");
+            const titleEl = document.querySelector("#elytra-status .elytra-status-title");
+            const siteEl = document.querySelector("#elytra-status .elytra-status-site");
+            const findBtnEl = document.querySelector("#elytra-status .elytra-status-find");
+            const infoEl = document.querySelector("#elytra-status .elytra-status-info");
+            const controls = [
+                ["mode", modeEl],
+                ["brand", brandEl],
+                ["title", titleEl],
+                ["site", siteEl],
+                ["find", findBtnEl],
+                ["info", infoEl],
+            ];
+            check(
+                "every status control is mouse-clickable with a tooltip",
+                controls.every(([, el]) => el && getComputedStyle(el).pointerEvents === "auto" && Boolean(el.title)),
+                controls.map(([name, el]) => `${name}:${el ? getComputedStyle(el).pointerEvents : "missing"}`).join(" ")
+            );
+
+            press("Escape", { shift: true });
+            check(
+                "shift-esc pauses keybinds in current tab",
+                statusMode() === "OFF" && modeEl?.dataset.mode === "off" && statusInfo().includes("paused"),
+                `${statusMode()} | ${statusInfo()}`
+            );
+            const pageBeforePaused = pageKeydowns;
+            const pausedF = press("f");
+            check(
+                "paused tab passes keys through",
+                !pausedF.defaultPrevented && badges().length === 0 && pageKeydowns === pageBeforePaused + 1,
+                `prevented=${pausedF.defaultPrevented} badges=${badges().length} keydowns=${pageKeydowns}`
+            );
+            press("Escape", { shift: true });
+            check("shift-esc resumes keybinds", statusMode() === "NOR", statusMode());
+
+            modeEl?.click();
+            check("clicking mode badge pauses", statusMode() === "OFF", statusMode());
+            modeEl?.click();
+            check("clicking mode badge resumes", statusMode() === "NOR", statusMode());
+
+            siteEl?.click();
+            check(
+                "clicking site chip ignores current site",
+                statusMode() === "OFF" &&
+                    (siteEl?.textContent ?? "").includes("ignored: 127.0.0.1") &&
+                    Boolean(siteEl?.classList.contains("is-ignored")),
+                `${statusMode()} | ${siteEl?.textContent}`
+            );
+            const pageBeforeIgnored = pageKeydowns;
+            const ignoredF = press("f");
+            check(
+                "ignored site passes keys through",
+                !ignoredF.defaultPrevented && badges().length === 0 && pageKeydowns === pageBeforeIgnored + 1,
+                `prevented=${ignoredF.defaultPrevented} keydowns=${pageKeydowns}`
+            );
+            siteEl?.click();
+            check(
+                "clicking ignored site chip re-enables current site",
+                statusMode() === "NOR" && !siteEl?.classList.contains("is-ignored"),
+                `${statusMode()} | ${siteEl?.textContent}`
+            );
+
+            press("/");
+            const findInput = document.getElementById("elytra-find-input");
+            check(
+                "slash opens the search bar",
+                Boolean(findInput) && document.activeElement === findInput && statusMode() === "FIND",
+                `input=${Boolean(findInput)} active=${document.activeElement?.id || document.activeElement?.tagName} mode=${statusMode()}`
+            );
+            let matchEls = [];
+            if (findInput) {
+                findInput.value = "link";
+                findInput.dispatchEvent(new Event("input", { bubbles: true }));
+                matchEls = Array.from(document.querySelectorAll(".elytra-find-match"));
+            }
+            const inactiveMatch = matchEls.find(el => !el.classList.contains("elytra-find-match--active")) ?? matchEls[0];
+            const matchStyle = inactiveMatch ? getComputedStyle(inactiveMatch) : null;
+            check("search highlights all text matches", matchEls.length === 2, `matches=${matchEls.length}`);
+            check(
+                "search matches use readable Helix colors",
+                matchStyle?.backgroundColor === "rgb(69, 40, 89)" && matchStyle?.color === "rgb(255, 255, 255)",
+                `bg=${matchStyle?.backgroundColor} fg=${matchStyle?.color}`
+            );
+            check(
+                "first search match starts active",
+                matchEls[0]?.classList.contains("elytra-find-match--active") === true,
+                matchEls[0]?.className ?? "missing"
+            );
+            check(
+                "search count shown in status bar",
+                statusMode() === "FIND" && statusInfo().startsWith("find 1/2"),
+                `${statusMode()} | ${statusInfo()}`
+            );
+            if (findInput) press("Enter", { target: findInput });
+            let activeIndex = matchEls.findIndex(el => el.classList.contains("elytra-find-match--active"));
+            check("enter jumps to next search match", activeIndex === 1, `active=${activeIndex}`);
+            check(
+                "search bar hides after enter",
+                !document.getElementById("elytra-find") || document.getElementById("elytra-find").classList.contains("elytra-find--hidden"),
+                document.getElementById("elytra-find")?.className ?? "removed"
+            );
+            press("n");
+            activeIndex = Array.from(document.querySelectorAll(".elytra-find-match")).findIndex(el =>
+                el.classList.contains("elytra-find-match--active")
+            );
+            check("n wraps to next search match", activeIndex === 0, `active=${activeIndex}`);
+            press("N", { shift: true });
+            activeIndex = Array.from(document.querySelectorAll(".elytra-find-match")).findIndex(el =>
+                el.classList.contains("elytra-find-match--active")
+            );
+            check("N jumps backwards through matches", activeIndex === 1, `active=${activeIndex}`);
+            infoEl?.click();
+            activeIndex = Array.from(document.querySelectorAll(".elytra-find-match")).findIndex(el =>
+                el.classList.contains("elytra-find-match--active")
+            );
+            check("clicking status info jumps to next match", activeIndex === 0, `active=${activeIndex}`);
+            press("Escape");
+            check(
+                "escape clears search highlights",
+                document.querySelectorAll(".elytra-find-match").length === 0 && statusMode() === "NOR",
+                `matches=${document.querySelectorAll(".elytra-find-match").length} mode=${statusMode()}`
+            );
+
+            findBtnEl?.click();
+            check(
+                "clicking status find button opens search",
+                Boolean(document.getElementById("elytra-find-input")) && document.activeElement?.id === "elytra-find-input",
+                document.activeElement?.id || document.activeElement?.tagName
+            );
+            press("Escape");
+            check(
+                "escape cancels an empty search",
+                !document.getElementById("elytra-find") && statusMode() === "NOR",
+                `${Boolean(document.getElementById("elytra-find"))} | ${statusMode()}`
+            );
+
+            infoEl?.click();
+            check(
+                "clicking status info opens search when idle",
+                Boolean(document.getElementById("elytra-find-input")) && document.activeElement?.id === "elytra-find-input",
+                document.activeElement?.id || document.activeElement?.tagName
+            );
+            press("Escape");
+
             const failures = lines.filter(line => line.startsWith("FAIL"));
             lines.push(failures.length === 0 ? "SUMMARY: ALL PASS" : `SUMMARY: ${failures.length} FAILED`);
             results.textContent = lines.join("\n");
