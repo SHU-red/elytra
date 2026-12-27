@@ -1,7 +1,14 @@
 // elytra content script: modal key handling, two-character link hints, focus-first-input,
 // find-in-page highlights, ignore/pause modes, and the bottom Helix-style status bar.
 // Runs in the extension wrapper world at document_start.
-import { DEFAULT_KEYMAP, KEYMAPS, normalizeKeymap, type KeymapPreset } from "./keymaps";
+import {
+    DEFAULT_KEYMAP,
+    KEYMAPS,
+    normalizeKeymap,
+    prefixInfo,
+    type KeymapPreset,
+    type PrefixKey,
+} from "./keymaps";
 import {
     commandCompletion,
     goRootUrl,
@@ -38,7 +45,15 @@ interface HintState {
     layer: HTMLDivElement;
 }
 
+interface SelectionRange {
+    range: Range;
+    text: string;
+    link: HTMLElement | null;
+}
+
 interface SelectionState {
+    ranges: SelectionRange[];
+    active: number;
     el: HTMLElement;
     range: Range;
     text: string;
@@ -53,7 +68,8 @@ interface CommandCompletionState {
 }
 
 interface CommandPrompt {
-    kind: "url" | "command";
+    kind: "url" | "command" | "regex";
+    regexMode: "select" | "split" | null;
     bar: HTMLDivElement;
     input: HTMLInputElement;
     prefix: HTMLSpanElement;
@@ -111,13 +127,17 @@ interface StatusBar {
 }
 
 const ALPHABET = "abcdefghijklmnopqrstuvwxyz";
-const PREFIX_TIMEOUT_MS = 1000;
 const MAX_FIND_MATCHES = 1000;
 const HINT_SELECTOR =
     'a[href], button, [role="link"], [role="button"], summary, [onclick], [tabindex]:not([tabindex="-1"])';
 const LINK_SELECTOR = 'a[href], [role="link"]';
 const BLOCK_SELECTOR =
     "p, li, h1, h2, h3, h4, h5, h6, blockquote, pre, td, th, dt, dd, figcaption";
+const SEMANTIC_CONTAINER_SELECTOR =
+    "article, section, main, [role='article'], [role='region'], [role='main']";
+const CHROME_SELECTOR =
+    "nav, header, footer, aside, [role='navigation'], [role='banner'], [role='contentinfo'], [role='complementary'], #elytra-status, #elytra-hint-layer, #elytra-find, #elytra-command, #elytra-help, #elytra-info, #elytra-pending";
+const SELECTION_HIGHLIGHT = "elytra-selection";
 const FIND_EXCLUDED_SELECTOR =
     "script, style, noscript, textarea, input, select, option, svg, [contenteditable]:not([contenteditable='false'])";
 const FIND_LINK_SELECTOR = 'a[href], [role="link"]';
@@ -171,8 +191,7 @@ if (!globalState.__elytraInstalled) {
 }
 
 function install(): void {
-    let prefix: "g" | "y" | "m" | "'" | "z" | null = null;
-    let prefixTimer = 0;
+    let prefix: PrefixKey | null = null;
     let hintState: HintState | null = null;
     let selectState: SelectionState | null = null;
     let commandPrompt: CommandPrompt | null = null;
@@ -195,6 +214,8 @@ function install(): void {
     let ignoredOverride = false;
     let flashNote = "";
     let flashTimer = 0;
+    let pendingKeysEl: HTMLDivElement | null = null;
+    let keyInfoEl: HTMLDivElement | null = null;
 
     function isEditable(el: Element | null): boolean {
         if (!el) return false;
@@ -262,23 +283,51 @@ function install(): void {
         event.stopImmediatePropagation();
     }
 
-    function clearPrefix(): void {
-        prefix = null;
-        if (prefixTimer) {
-            clearTimeout(prefixTimer);
-            prefixTimer = 0;
-        }
+    function hidePrefixUi(): void {
+        if (status) status.root.classList.remove("is-pending");
+        if (pendingKeysEl) pendingKeysEl.classList.add("elytra-pending--hidden");
+        if (keyInfoEl) keyInfoEl.classList.add("elytra-info--hidden");
     }
 
-    function startPrefix(next: "g" | "y" | "m" | "'" | "z"): void {
+    function showPrefixUi(next: PrefixKey): void {
+        const info = prefixInfo(next, keymap);
+        if (pendingKeysEl) {
+            pendingKeysEl.textContent = next;
+            pendingKeysEl.classList.remove("elytra-pending--hidden");
+        }
+        if (keyInfoEl) {
+            keyInfoEl.replaceChildren();
+            const title = document.createElement("div");
+            title.className = "elytra-info-title";
+            title.textContent = info.title;
+            keyInfoEl.appendChild(title);
+            for (const row of info.rows) {
+                const line = document.createElement("div");
+                line.className = "elytra-info-row";
+                const key = document.createElement("span");
+                key.className = "elytra-info-key";
+                key.textContent = row.key;
+                const description = document.createElement("span");
+                description.className = "elytra-info-desc";
+                description.textContent = row.description;
+                line.append(key, description);
+                keyInfoEl.appendChild(line);
+            }
+            keyInfoEl.classList.remove("elytra-info--hidden");
+        }
+        if (status) status.root.classList.add("is-pending");
+    }
+
+    function clearPrefix(): void {
+        prefix = null;
+        hidePrefixUi();
+    }
+
+    function startPrefix(next: PrefixKey): void {
         clearPrefix();
         clearFlashNote();
         prefix = next;
-        prefixTimer = window.setTimeout(() => {
-            prefix = null;
-            prefixTimer = 0;
-            refreshStatus();
-        }, PREFIX_TIMEOUT_MS);
+        showPrefixUi(next);
         refreshStatus();
     }
 
@@ -355,6 +404,9 @@ function install(): void {
 
     function clearSelectionState(removeNative = true): void {
         selectState = null;
+        try {
+            CSS.highlights?.delete(SELECTION_HIGHLIGHT);
+        } catch {}
         if (removeNative) {
             try {
                 window.getSelection()?.removeAllRanges();
@@ -762,6 +814,18 @@ function install(): void {
         });
         root.append(mode, title, spacer, site, findButton, info, brand, preset);
         rootElement.appendChild(root);
+        const pending = document.createElement("div");
+        pending.id = "elytra-pending";
+        pending.className = "elytra-pending elytra-pending--hidden";
+        pending.setAttribute("aria-hidden", "true");
+        rootElement.appendChild(pending);
+        pendingKeysEl = pending;
+        const infoBox = document.createElement("div");
+        infoBox.id = "elytra-info";
+        infoBox.className = "elytra-info elytra-info--hidden";
+        infoBox.setAttribute("role", "status");
+        rootElement.appendChild(infoBox);
+        keyInfoEl = infoBox;
         status = { root, mode, preset, title, site, findButton, info };
         refreshStatus();
     }
@@ -855,14 +919,19 @@ function install(): void {
                 if (activeFindLink()) info += " · Enter open";
             }
         } else if (mode === "select" && selectState) {
-            info = `selected ${selectState.text.length} chars · y copy${selectState.link ? " · Enter open" : ""}`;
+            const rangeLabel = selectState.ranges.length > 1 ? `${selectState.ranges.length} ranges · ` : "";
+            info = `selected ${rangeLabel}${selectState.text.length} chars · y copy${selectState.link ? " · Enter open" : ""}`;
         } else if (mode === "command" && commandPrompt) {
             info =
-                commandPrompt.kind === "command"
-                    ? "Tab complete · Enter run · Esc"
-                    : commandPrompt.newTab
-                      ? "Enter open in new tab · Esc cancel"
-                      : "Enter open · Esc cancel";
+                commandPrompt.kind === "regex"
+                    ? commandPrompt.regexMode === "split"
+                        ? "Enter split · Esc cancel"
+                        : "Enter select · Esc cancel"
+                    : commandPrompt.kind === "command"
+                      ? "Tab complete · Enter run · Esc"
+                      : commandPrompt.newTab
+                        ? "Enter open in new tab · Esc cancel"
+                        : "Enter open · Esc cancel";
         } else if (mode === "help") {
             info = "keybinds · Esc close";
         } else if (mode === "insert") {
@@ -902,6 +971,7 @@ function install(): void {
 
     function applyKeymap(value: unknown): void {
         keymap = KEYMAPS[normalizeKeymap(value)];
+        if (prefix) showPrefixUi(prefix);
         if (status) {
             status.preset.textContent = keymap.label;
             status.preset.title = presetTitle();
@@ -962,18 +1032,95 @@ function install(): void {
         return visible;
     }
 
-    function collectSelectableBlocks(): HTMLElement[] {
-        const candidates: HTMLElement[] = [];
-        for (const el of queryAllDeep<HTMLElement>(BLOCK_SELECTOR)) {
-            if (el.closest("#elytra-hint-layer, #elytra-status, #elytra-find, #elytra-command, #elytra-help")) continue;
-            if (!isVisible(el)) continue;
-            if (!(el.textContent ?? "").trim()) continue;
-            const rect = el.getBoundingClientRect();
-            if (rect.bottom <= 0 || rect.right <= 0 || rect.top >= innerHeight || rect.left >= innerWidth) continue;
-            candidates.push(el);
+    function isChromeElement(el: Element): boolean {
+        return Boolean(el.closest(CHROME_SELECTOR));
+    }
+
+    function intersectsViewport(rect: DOMRect): boolean {
+        return rect.bottom > 0 && rect.right > 0 && rect.top < innerHeight && rect.left < innerWidth;
+    }
+
+    function withinRoot(el: Element, root: Element): boolean {
+        if (el === root || root.contains(el)) return true;
+        let node: Node | null = el.getRootNode();
+        while (node instanceof ShadowRoot) {
+            node = node.host;
+            if (node === root || root.contains(node)) return true;
+            node = node.getRootNode();
         }
-        // Keep leaf blocks so a paragraph inside a list item can be selected directly.
-        return candidates.filter(el => !candidates.some(other => other !== el && el.contains(other)));
+        return false;
+    }
+
+    function selectableRoot(): HTMLElement {
+        const candidates = queryAllDeep<HTMLElement>("main, [role='main'], article").filter(
+            el => !isChromeElement(el) && isVisible(el)
+        );
+        let best: HTMLElement | null = null;
+        let bestLength = 0;
+        for (const el of candidates) {
+            if (candidates.some(other => other !== el && other.contains(el))) continue;
+            const length = (el.textContent ?? "").trim().length;
+            if (length > bestLength) {
+                best = el;
+                bestLength = length;
+            }
+        }
+        return best ?? (document.body ?? document.documentElement);
+    }
+
+    function collectSelectableBlocks(): HTMLElement[] {
+        const root = selectableRoot();
+        const order = new Map<Element, number>();
+        let orderIndex = 0;
+        for (const scope of collectRoots()) {
+            for (const el of scope.querySelectorAll("*")) order.set(el, orderIndex++);
+        }
+        const explicit: HTMLElement[] = [];
+        for (const el of queryAllDeep<HTMLElement>(BLOCK_SELECTOR)) {
+            if (!withinRoot(el, root)) continue;
+            if (isChromeElement(el) || !isVisible(el)) continue;
+            if (!(el.textContent ?? "").trim()) continue;
+            if (!intersectsViewport(el.getBoundingClientRect())) continue;
+            explicit.push(el);
+        }
+
+        // Repeated sibling cards/rows (comments, file rows, diff blocks) become one selectable block.
+        const repeated: HTMLElement[] = [];
+        for (const parent of queryAllDeep<HTMLElement>("div, section, ul, ol, tbody, main, article, [role='list']")) {
+            if (!withinRoot(parent, root) || isChromeElement(parent) || !isVisible(parent)) continue;
+            const groups = new Map<string, HTMLElement[]>();
+            for (const child of Array.from(parent.children)) {
+                if (!(child instanceof HTMLElement) || isChromeElement(child) || !isVisible(child)) continue;
+                const className = typeof child.className === "string" ? child.className.trim() : "";
+                if (!className && child.tagName !== "LI" && child.tagName !== "TR") continue;
+                const key = `${child.tagName}|${className}`;
+                const group = groups.get(key);
+                if (group) group.push(child);
+                else groups.set(key, [child]);
+            }
+            for (const group of groups.values()) {
+                if (group.length < 3) continue;
+                if (
+                    !group.every(
+                        child =>
+                            (child.textContent ?? "").trim().length >= 8 &&
+                            intersectsViewport(child.getBoundingClientRect())
+                    )
+                ) {
+                    continue;
+                }
+                repeated.push(...group);
+            }
+        }
+
+        const all = new Set<HTMLElement>(repeated);
+        for (const el of explicit) {
+            if (repeated.some(block => block !== el && block.contains(el))) continue;
+            all.add(el);
+        }
+        return Array.from(all)
+            .filter(el => !Array.from(all).some(other => other !== el && el.contains(other)))
+            .sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
     }
 
     function linkHref(el: HTMLElement): string | null {
@@ -998,25 +1145,246 @@ function install(): void {
         return links.length === 1 ? links[0] : null;
     }
 
-    function selectBlock(el: HTMLElement): void {
-        clearFlashNote();
-        const range = document.createRange();
-        range.selectNodeContents(el);
-        const selection = window.getSelection();
+    function linkForRange(range: Range): HTMLElement | null {
+        const container = range.startContainer;
+        const el = (container instanceof Element ? container : container.parentElement) ?? null;
+        const direct = (el?.closest(LINK_SELECTOR) as HTMLElement | null) ?? null;
+        if (direct) return direct;
+        if (range.commonAncestorContainer instanceof Element) {
+            return selectionLink(range.commonAncestorContainer as HTMLElement);
+        }
+        return null;
+    }
+
+    function elementForRange(range: Range): HTMLElement {
+        const container = range.startContainer;
+        const start = (container instanceof Element ? container : container.parentElement) ?? document.body;
+        return (
+            (start.closest(`${BLOCK_SELECTOR}, ${SEMANTIC_CONTAINER_SELECTOR}`) as HTMLElement | null) ??
+            (document.body ?? document.documentElement)
+        );
+    }
+
+    function setSelectionRanges(ranges: Range[], el: HTMLElement, link: HTMLElement | null = null): void {
+        if (ranges.length === 0) {
+            flashStatusNote("no matches");
+            return;
+        }
+        const entries: SelectionRange[] = ranges.map(range => ({
+            range,
+            text: range.toString(),
+            link: link ?? linkForRange(range),
+        }));
+        const primary = entries[0];
+        selectState = {
+            ranges: entries,
+            active: 0,
+            el,
+            range: primary.range,
+            text: entries.map(entry => entry.text).join("\n"),
+            link: primary.link,
+        };
         try {
+            CSS.highlights?.delete(SELECTION_HIGHLIGHT);
+            CSS.highlights?.set(SELECTION_HIGHLIGHT, new Highlight(...ranges));
+        } catch {}
+        try {
+            const selection = window.getSelection();
             selection?.removeAllRanges();
-            selection?.addRange(range);
+            selection?.addRange(primary.range);
         } catch {
             flashStatusNote("selection unsupported");
             return;
         }
-        selectState = {
-            el,
-            range,
-            text: range.toString(),
-            link: selectionLink(el),
-        };
         refreshStatus();
+    }
+
+    function selectBlock(el: HTMLElement): void {
+        clearFlashNote();
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        setSelectionRanges([range], el, selectionLink(el));
+    }
+
+    function selectWholePage(): void {
+        const root = selectableRoot();
+        const range = document.createRange();
+        range.selectNodeContents(root);
+        setSelectionRanges([range], root, selectionLink(root));
+    }
+
+    function enterSelectionMode(): void {
+        refreshAccessState();
+        if (!isActive()) return;
+        clearFlashNote();
+        clearPrefix();
+        if (hintState) removeHints();
+        if (findState) removeFind();
+        closeCommandPrompt();
+        closeHelp();
+        const selection = window.getSelection();
+        if (selection && selection.rangeCount > 0 && !selection.isCollapsed) {
+            const range = selection.getRangeAt(0).cloneRange();
+            setSelectionRanges([range], elementForRange(range));
+            return;
+        }
+        const blocks = collectSelectableBlocks();
+        const centerY = innerHeight / 2;
+        const target =
+            blocks.find(el => {
+                const rect = el.getBoundingClientRect();
+                return rect.top <= centerY && rect.bottom >= centerY;
+            }) ??
+            blocks.find(el => el.getBoundingClientRect().top >= 0) ??
+            blocks[0];
+        if (!target) {
+            flashStatusNote("no selectable block");
+            return;
+        }
+        selectBlock(target);
+    }
+
+    function shrinkSelection(): void {
+        const current = selectState;
+        if (!current) return;
+        const scope = current.el;
+        const candidates = collectSelectableBlocks().filter(el => el !== scope && scope.contains(el));
+        if (candidates.length === 0) {
+            flashStatusNote("at smallest block");
+            return;
+        }
+        const centerY = innerHeight / 2;
+        const target =
+            candidates.find(el => {
+                const rect = el.getBoundingClientRect();
+                return rect.top <= centerY && rect.bottom >= centerY;
+            }) ?? candidates[0];
+        selectBlock(target);
+    }
+
+    function expandSelection(): void {
+        const current = selectState;
+        if (!current) return;
+        let parent = parentAcrossShadow(current.el);
+        const parentSelector = `${BLOCK_SELECTOR}, ${SEMANTIC_CONTAINER_SELECTOR}`;
+        while (parent && !parent.matches(parentSelector)) parent = parentAcrossShadow(parent);
+        if (!(parent instanceof HTMLElement) || parent === document.body || parent === document.documentElement) {
+            flashStatusNote("at top block");
+            return;
+        }
+        selectBlock(parent);
+    }
+
+    interface RangeTextPart {
+        node: Text;
+        start: number;
+        end: number;
+        offset: number;
+    }
+
+    function rangeTextParts(range: Range): { parts: RangeTextPart[]; total: number } {
+        const parts: RangeTextPart[] = [];
+        let total = 0;
+        const roots: Node[] = [document.body ?? document.documentElement];
+        for (const shadowRoot of collectRoots().slice(1)) roots.push(shadowRoot);
+        for (const root of roots) {
+            const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+            let current = walker.nextNode() as Text | null;
+            while (current) {
+                const node = current;
+                current = walker.nextNode() as Text | null;
+                let inRange = false;
+                try {
+                    inRange = range.intersectsNode(node);
+                } catch {}
+                if (!inRange) continue;
+                const start = node === range.startContainer ? range.startOffset : 0;
+                const end = node === range.endContainer ? range.endOffset : (node.nodeValue ?? "").length;
+                if (end <= start) continue;
+                parts.push({ node, start, end, offset: total });
+                total += end - start;
+            }
+        }
+        return { parts, total };
+    }
+
+    function rangeFromTextOffsets(parts: RangeTextPart[], from: number, to: number): Range | null {
+        if (from >= to) return null;
+        let startPart: RangeTextPart | null = null;
+        let endPart: RangeTextPart | null = null;
+        for (const part of parts) {
+            const length = part.end - part.start;
+            if (!startPart && from >= part.offset && from < part.offset + length) startPart = part;
+            if (to > part.offset && to <= part.offset + length) {
+                endPart = part;
+                break;
+            }
+        }
+        if (!startPart || !endPart) return null;
+        const range = document.createRange();
+        range.setStart(startPart.node, startPart.start + (from - startPart.offset));
+        range.setEnd(endPart.node, endPart.start + (to - endPart.offset));
+        return range;
+    }
+
+    function applySelectionRegex(pattern: string, mode: "select" | "split"): void {
+        if (!selectState) {
+            flashStatusNote("no selection");
+            return;
+        }
+        if (!pattern.trim()) {
+            flashStatusNote("empty regex");
+            return;
+        }
+        let regex: RegExp;
+        try {
+            regex = new RegExp(pattern, "g");
+        } catch {
+            flashStatusNote("invalid regex");
+            return;
+        }
+        const ranges: Range[] = [];
+        for (const source of selectState.ranges) {
+            const { parts, total } = rangeTextParts(source.range);
+            if (total === 0) continue;
+            const text = parts.map(part => (part.node.nodeValue ?? "").slice(part.start, part.end)).join("");
+            const matches: Array<{ start: number; end: number }> = [];
+            regex.lastIndex = 0;
+            let match: RegExpExecArray | null;
+            while ((match = regex.exec(text)) !== null) {
+                if (match[0].length === 0) {
+                    regex.lastIndex += 1;
+                    continue;
+                }
+                matches.push({ start: match.index, end: match.index + match[0].length });
+                if (matches.length >= MAX_FIND_MATCHES) break;
+            }
+            if (matches.length === 0) continue;
+            if (mode === "select") {
+                for (const item of matches) {
+                    const range = rangeFromTextOffsets(parts, item.start, item.end);
+                    if (range) ranges.push(range);
+                }
+            } else {
+                let cursor = 0;
+                for (const item of matches) {
+                    if (item.start > cursor) {
+                        const gap = rangeFromTextOffsets(parts, cursor, item.start);
+                        if (gap) ranges.push(gap);
+                    }
+                    cursor = item.end;
+                }
+                if (cursor < total) {
+                    const gap = rangeFromTextOffsets(parts, cursor, total);
+                    if (gap) ranges.push(gap);
+                }
+            }
+        }
+        if (ranges.length === 0) {
+            flashStatusNote("no matches");
+            return;
+        }
+        setSelectionRanges(ranges, selectState.el);
     }
 
     function repositionHints(): void {
@@ -1762,6 +2130,10 @@ function install(): void {
     function updateCommandCompletionHint(): void {
         const prompt = commandPrompt;
         if (!prompt) return;
+        if (prompt.kind === "regex") {
+            prompt.hint.textContent = prompt.regexMode === "split" ? "Enter split · Esc cancel" : "Enter select · Esc cancel";
+            return;
+        }
         if (prompt.kind !== "command") {
             prompt.hint.textContent =
                 prompt.newTab ? "Enter open in new tab · Esc cancel" : "Enter open · Esc cancel";
@@ -1815,7 +2187,11 @@ function install(): void {
         refreshStatus();
     }
 
-    function openCommandPrompt(kind: "url" | "command", newTab = false): void {
+    function openCommandPrompt(
+        kind: "url" | "command" | "regex",
+        newTab = false,
+        regexMode: "select" | "split" = "select"
+    ): void {
         refreshAccessState();
         if (!isActive()) return;
         clearFlashNote();
@@ -1823,7 +2199,7 @@ function install(): void {
         if (hintState) removeHints();
         if (findState) removeFind();
         closeHelp();
-        clearSelectionState();
+        if (kind !== "regex") clearSelectionState();
         closeCommandPrompt();
         const bar = document.createElement("div");
         bar.id = "elytra-command";
@@ -1842,6 +2218,10 @@ function install(): void {
             prefix.textContent = ":";
             input.placeholder = "Command…";
             input.setAttribute("aria-label", "Elytra command");
+        } else if (kind === "regex") {
+            prefix.textContent = regexMode === "split" ? "S" : "s";
+            input.placeholder = "Regex…";
+            input.setAttribute("aria-label", "Selection regex");
         } else {
             prefix.textContent = newTab ? "O" : "o";
             input.placeholder = "URL or search";
@@ -1861,7 +2241,16 @@ function install(): void {
         if (status) status.root.insertBefore(bar, status.title);
         else document.documentElement.appendChild(bar);
         setStatusEditing(true);
-        commandPrompt = { kind, bar, input, prefix, hint, newTab, completion: null };
+        commandPrompt = {
+            kind,
+            regexMode: kind === "regex" ? regexMode : null,
+            bar,
+            input,
+            prefix,
+            hint,
+            newTab,
+            completion: null,
+        };
         updateCommandCompletionHint();
         input.focus();
         input.select();
@@ -1991,8 +2380,10 @@ function install(): void {
             const raw = prompt.input.value;
             const kind = prompt.kind;
             const newTab = prompt.newTab;
+            const regexMode = prompt.regexMode;
             closeCommandPrompt();
-            if (kind === "url" && !raw.trim()) goHome(newTab);
+            if (kind === "regex") applySelectionRegex(raw, regexMode ?? "select");
+            else if (kind === "url" && !raw.trim()) goHome(newTab);
             else if (raw.trim().startsWith(":") || kind === "command") executeCommandLine(raw);
             else navigateFromInput(raw, newTab);
             refreshStatus();
@@ -2032,8 +2423,9 @@ function install(): void {
         heading.textContent = "elytra keybinds";
         root.appendChild(heading);
         const rows: Array<[string, string]> = [
-            ["selection", "v block hints · y copy · Y copy link · Enter open · * search selection"],
+            ["selection", "v select mode · V block hints · % whole page · s regex select · S split · o / i expand / shrink · y copy · Y copy link · Enter open · * search"],
             ["command", "o URL · O new tab · : command · :help · gu / gU up / root · gh home"],
+            ["key info", "g / y / m / ' / z opens key popup and pending-key strip · Esc cancel"],
             ["yank", "yy url · yt title · ym markdown · ys selection · yf link · yF markdown link"],
             ["clipboard", "p open clipboard URL · P open in new tab · Esc cancel"],
             ["search", "/ forward · ? backward · n / N matches · zz / zt / zb align active match"],
@@ -2172,6 +2564,37 @@ function install(): void {
             if (key === "*") {
                 consume(event);
                 searchSelectedText();
+                return;
+            }
+            if (key === "v") {
+                consume(event);
+                clearSelectionState();
+                refreshStatus();
+                return;
+            }
+            if (key === "%") {
+                consume(event);
+                selectWholePage();
+                return;
+            }
+            if (key === "s") {
+                consume(event);
+                openCommandPrompt("regex", false, "select");
+                return;
+            }
+            if (key === "S") {
+                consume(event);
+                openCommandPrompt("regex", false, "split");
+                return;
+            }
+            if (key === "o") {
+                consume(event);
+                expandSelection();
+                return;
+            }
+            if (key === "i") {
+                consume(event);
+                shrinkSelection();
                 return;
             }
         }
@@ -2409,6 +2832,10 @@ function install(): void {
                 break;
             case "v":
                 consume(event);
+                enterSelectionMode();
+                break;
+            case "V":
+                consume(event);
                 enterHints("select");
                 break;
             case "f":
@@ -2501,7 +2928,7 @@ function install(): void {
         if (!selectState) return;
         const selection = window.getSelection();
         if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
-            selectState = null;
+            clearSelectionState(false);
             refreshStatus();
         }
     });

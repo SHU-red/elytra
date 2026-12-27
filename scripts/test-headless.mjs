@@ -54,6 +54,12 @@ try {
         url: `${server.baseUrl}/actions-test.html`,
     });
     ok = summarize("actions", actions.output) && ok;
+    const selection = await runText(ladybird, {
+        extDir: stage.dir,
+        profileDir: helixProfile.dir,
+        url: `${server.baseUrl}/selection-test.html`,
+    });
+    ok = summarize("selection", selection.output) && ok;
 } finally {
     await helixProfile?.cleanup();
 }

@@ -37,3 +37,69 @@ export const KEYMAPS: Readonly<Record<KeymapId, Readonly<KeymapPreset>>> = Objec
 export function normalizeKeymap(value: unknown): KeymapId {
     return value === "vim" ? "vim" : DEFAULT_KEYMAP;
 }
+
+export type PrefixKey = "g" | "y" | "m" | "'" | "z";
+
+export interface KeyInfoRow {
+    readonly key: string;
+    readonly description: string;
+}
+
+export interface KeyInfo {
+    readonly title: string;
+    readonly rows: readonly KeyInfoRow[];
+}
+
+export function prefixInfo(prefix: PrefixKey, preset: Readonly<KeymapPreset>): KeyInfo {
+    switch (prefix) {
+        case "g": {
+            const rows: KeyInfoRow[] = [
+                { key: "g", description: "Top of page" },
+                ...(preset.bottom === "ge" ? [{ key: "e", description: "Bottom of page" }] : []),
+                ...(preset.hintAlias === "gw" ? [{ key: "w", description: "Link hints" }] : []),
+                { key: "i", description: "Focus first input" },
+                { key: "h", description: "Home" },
+                { key: "H", description: "Home in new tab" },
+                { key: "t", description: "Next tab" },
+                { key: "T", description: "Previous tab" },
+                { key: "0", description: "First tab" },
+                { key: "$", description: "Last tab" },
+                { key: "u", description: "Parent URL" },
+                { key: "U", description: "Site root" },
+                { key: "?", description: "Keybind help" },
+            ];
+            return { title: "Goto", rows };
+        }
+        case "y":
+            return {
+                title: "Yank",
+                rows: [
+                    { key: "y", description: "URL" },
+                    { key: "t", description: "Title" },
+                    { key: "m", description: "Markdown link" },
+                    { key: "s", description: "Selection" },
+                    { key: "f", description: "Link URL" },
+                    { key: "F", description: "Markdown link" },
+                ],
+            };
+        case "m":
+            return { title: "Mark", rows: [{ key: "a-z", description: "Set mark" }] };
+        case "'":
+            return {
+                title: "Jump",
+                rows: [
+                    { key: "'", description: "Jump to last jump" },
+                    { key: "a-z", description: "Jump to mark" },
+                ],
+            };
+        case "z":
+            return {
+                title: "Align",
+                rows: [
+                    { key: "z", description: "Center find match" },
+                    { key: "t", description: "Top find match" },
+                    { key: "b", description: "Bottom find match" },
+                ],
+            };
+    }
+}

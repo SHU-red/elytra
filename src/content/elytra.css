@@ -11,7 +11,9 @@
 #elytra-find-index,
 #elytra-find-focus,
 #elytra-find-crosshair,
-#elytra-find-link-badge {
+#elytra-find-link-badge,
+#elytra-info,
+#elytra-pending {
     --hx-bg: #3b224c;
     --hx-bg-alt: #281733;
     --hx-bg-elev: #452859;
@@ -398,6 +400,94 @@
     background-color: #281733;
     color: #efba5d;
     text-decoration: underline;
+}
+
+::highlight(elytra-selection) {
+    background-color: #efba5d;
+    color: #2a1704;
+}
+
+#elytra-status.is-pending {
+    bottom: 16px !important;
+}
+
+#elytra-pending {
+    position: fixed !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    height: 16px !important;
+    box-sizing: border-box !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-end !important;
+    padding: 0 14px !important;
+    background: #1d1129 !important;
+    color: var(--hx-lilac) !important;
+    border-top: 1px solid rgba(219, 191, 239, 0.2) !important;
+    font: 800 11px/1 var(--hx-font) !important;
+    letter-spacing: 0.1em !important;
+    z-index: 2147483647 !important;
+    pointer-events: none !important;
+    user-select: none !important;
+    white-space: pre !important;
+}
+
+#elytra-pending.elytra-pending--hidden {
+    display: none !important;
+}
+
+#elytra-info {
+    position: fixed !important;
+    right: 8px !important;
+    bottom: 38px !important;
+    display: block !important;
+    min-width: 170px !important;
+    max-width: min(420px, calc(100vw - 16px)) !important;
+    box-sizing: border-box !important;
+    padding: 7px 11px 8px !important;
+    background: var(--hx-bg-alt) !important;
+    color: var(--hx-lilac) !important;
+    border: 1px solid var(--hx-lilac) !important;
+    border-radius: 3px !important;
+    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.55) !important;
+    font: 500 12px/1.35 var(--hx-font) !important;
+    z-index: 2147483647 !important;
+    pointer-events: none !important;
+    user-select: none !important;
+    white-space: nowrap !important;
+}
+
+#elytra-status.is-pending ~ #elytra-info {
+    bottom: 54px !important;
+}
+
+#elytra-info.elytra-info--hidden {
+    display: none !important;
+}
+
+.elytra-info-title {
+    color: var(--hx-lilac) !important;
+    font-weight: 800 !important;
+    padding-bottom: 4px !important;
+    margin-bottom: 4px !important;
+    border-bottom: 1px solid rgba(219, 191, 239, 0.24) !important;
+}
+
+.elytra-info-row {
+    display: flex !important;
+    gap: 10px !important;
+    align-items: baseline !important;
+}
+
+.elytra-info-key {
+    flex: 0 0 28px !important;
+    color: var(--hx-honey) !important;
+    font-weight: 800 !important;
+}
+
+.elytra-info-desc {
+    color: var(--hx-lilac) !important;
 }
 
 #elytra-find-link-badge {

@@ -107,6 +107,25 @@
             presetEl?.click();
             check("clicking status preset switches Helix back to Vim", statusPreset() === "vim", statusPreset());
             press("g");
+            const vimInfo = document.getElementById("elytra-info");
+            const vimInfoText = vimInfo?.textContent ?? "";
+            check(
+                "vim goto info popup omits helix-only bindings",
+                Boolean(vimInfo) &&
+                    !vimInfo?.classList.contains("elytra-info--hidden") &&
+                    vimInfoText.includes("Top of page") &&
+                    !vimInfoText.includes("Bottom of page") &&
+                    !vimInfoText.includes("Link hints") &&
+                    document.getElementById("elytra-pending")?.textContent === "g",
+                `text=${vimInfoText} pending=${document.getElementById("elytra-pending")?.textContent}`
+            );
+            press("Escape");
+            check(
+                "escape closes vim prefix popup",
+                Boolean(vimInfo?.classList.contains("elytra-info--hidden")) && statusMode() === "NOR",
+                `hidden=${vimInfo?.classList.contains("elytra-info--hidden")} mode=${statusMode()}`
+            );
+            press("g");
             press("e");
             check("ge is unbound in vim preset", scrollY === 0, `scrollY=${scrollY}`);
             press("g", { shift: true });

@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Elytra Selection Test</title>
+    <style>
+        body { position: relative; margin: 24px; font: 16px/1.5 sans-serif; }
+        nav, aside, footer { padding: 8px; border: 1px dashed #bbb; margin: 8px 0; }
+        .comments { display: grid; gap: 8px; }
+        .comment { padding: 8px; border: 1px solid #ddd; }
+        .comment p { margin: 0; }
+    </style>
+</head>
+<body>
+    <nav id="site-nav"><a id="nav-link" href="#nav">Site navigation</a></nav>
+    <main id="content">
+        <article id="article">
+            <h1 id="page-heading">Article heading</h1>
+            <p id="intro">Intro paragraph text for selection.</p>
+            <div class="comments">
+                <div class="comment"><p>First comment body</p></div>
+                <div class="comment"><p>Second comment body</p></div>
+                <div class="comment"><p>Third comment body</p></div>
+            </div>
+            <pre id="code-block">const answer = 42;</pre>
+        </article>
+    </main>
+    <aside id="sidebar">Sidebar chrome</aside>
+    <footer id="page-footer">Footer chrome</footer>
+    <pre id="results"></pre>
+    <script>
+        const lines = [];
+        const results = document.getElementById("results");
+        let pageKeydowns = 0;
+        window.addEventListener("keydown", () => {
+            pageKeydowns += 1;
+        });
+
+        function check(name, condition, detail = "") {
+            lines.push(`${condition ? "PASS" : "FAIL"} ${name}${detail ? `: ${detail}` : ""}`);
+        }
+        function press(key, options = {}) {
+            const event = new KeyboardEvent("keydown", {
+                key,
+                bubbles: true,
+                cancelable: true,
+                shiftKey: Boolean(options.shift),
+                ctrlKey: Boolean(options.ctrl),
+                altKey: Boolean(options.alt),
+                metaKey: Boolean(options.meta),
+            });
+            (options.target ?? window).dispatchEvent(event);
+            return event;
+        }
+        function statusRoot() {
+            return document.getElementById("elytra-status");
+        }
+        function statusMode() {
+            return document.querySelector("#elytra-status .elytra-status-mode")?.textContent ?? "";
+        }
+        function statusInfo() {
+            return document.querySelector("#elytra-status .elytra-status-info")?.textContent ?? "";
+        }
+        function badges() {
+            return Array.from(document.querySelectorAll("#elytra-hint-layer .elytra-hint"));
+        }
+        function commandInput() {
+            return document.getElementById("elytra-command-input");
+        }
+        function infoPanel() {
+            return document.getElementById("elytra-info");
+        }
+        function pendingStrip() {
+            return document.getElementById("elytra-pending");
+        }
+        function shown(el) {
+            if (!el) return false;
+            const style = getComputedStyle(el);
+            const rect = el.getBoundingClientRect();
+            return style.display !== "none" && style.visibility !== "hidden" && rect.width > 0 && rect.height > 0;
+        }
+        function selectionHighlights() {
+            const highlight = CSS.highlights.get("elytra-selection");
+            return highlight ? Array.from(highlight) : [];
+        }
+        function finish() {
+            const failures = lines.filter(line => line.startsWith("FAIL"));
+            lines.push(failures.length === 0 ? "SUMMARY: ALL PASS" : `SUMMARY: ${failures.length} FAILED`);
+            results.textContent = lines.join("\n");
+        }
+
+        function runTests() {
+            check("statusbar ready", Boolean(statusRoot()) && statusMode() === "NOR", `${statusMode()}`);
+
+            // Helix-style auto-info popup and pending key strip.
+            press("g");
+            const gotoInfo = infoPanel();
+            const gotoTitle = gotoInfo?.querySelector(".elytra-info-title")?.textContent ?? "";
+            const gotoText = gotoInfo?.textContent ?? "";
+            const pending = pendingStrip();
+            const statusRect = statusRoot().getBoundingClientRect();
+            const pendingRect = pending?.getBoundingClientRect();
+            const infoRect = gotoInfo?.getBoundingClientRect();
+            check(
+                "g opens Goto info popup",
+                shown(gotoInfo) && gotoTitle === "Goto" && gotoText.includes("Link hints") && gotoText.includes("First tab"),
+                `title=${gotoTitle} text=${gotoText}`
+            );
+            check(
+                "g shows pending key below one-line statusbar",
+                shown(pending) &&
+                    pending?.textContent === "g" &&
+                    Math.abs(statusRect.height - 30) < 0.5 &&
+                    Boolean(pendingRect) &&
+                    Math.abs(statusRect.bottom - (innerHeight - (pendingRect?.height ?? 0))) < 1 &&
+                    Math.abs((pendingRect?.bottom ?? 0) - innerHeight) < 1,
+                `pending=${pending?.textContent} status=${statusRect.bottom}/${statusRect.height} pendingRect=${pendingRect?.top}-${pendingRect?.bottom} height=${pendingRect?.height}`
+            );
+            check(
+                "info popup sits above the statusbar",
+                Boolean(infoRect) && infoRect.bottom <= statusRect.top + 1,
+                `infoBottom=${infoRect?.bottom} statusTop=${statusRect.top}`
+            );
+            press("Escape");
+            check(
+                "escape closes prefix info and pending key",
+                !shown(infoPanel()) && !shown(pendingStrip()) && statusMode() === "NOR",
+                `info=${shown(infoPanel())} pending=${shown(pendingStrip())} mode=${statusMode()}`
+            );
+
+            const prefixes = [
+                ["y", "Yank", "Markdown link"],
+                ["m", "Mark", "Set mark"],
+                ["'", "Jump", "Jump to mark"],
+                ["z", "Align", "Center find match"],
+            ];
+            for (const [key, title, needle] of prefixes) {
+                press(key);
+                const info = infoPanel();
+                const gotTitle = info?.querySelector(".elytra-info-title")?.textContent ?? "";
+                const gotText = info?.textContent ?? "";
+                check(
+                    `${key} opens ${title} info popup`,
+                    shown(info) && gotTitle === title && gotText.includes(needle) && pendingStrip()?.textContent === key,
+                    `title=${gotTitle} text=${gotText} pending=${pendingStrip()?.textContent}`
+                );
+                press("Escape");
+            }
+
+            press("g");
+            press("g");
+            check(
+                "resolving g closes info and pending key",
+                !shown(infoPanel()) && !shown(pendingStrip()) && statusMode() === "NOR",
+                `info=${shown(infoPanel())} pending=${shown(pendingStrip())} mode=${statusMode()}`
+            );
+
+            // Block hints moved to V; smart semantic collection skips page chrome and groups comments.
+            press("V");
+            check(
+                "V opens smart block selection hints",
+                badges().length === 6 && statusMode() === "HINT" && statusInfo().includes("select"),
+                `badges=${badges().length} mode=${statusMode()} info=${statusInfo()}`
+            );
+            press("Escape");
+            check("escape cancels V block hints", badges().length === 0 && statusMode() === "NOR", statusMode());
+
+            // Helix-style selection mode on lowercase v.
+            press("v");
+            const initialSelection = window.getSelection()?.toString() ?? "";
+            check(
+                "v enters selection mode with a starting block",
+                statusMode() === "SEL" && initialSelection.length > 0 && !shown(infoPanel()),
+                `mode=${statusMode()} selection=${JSON.stringify(initialSelection)}`
+            );
+            press("%");
+            const wholePage = window.getSelection()?.toString() ?? "";
+            check(
+                "% selects main page content and skips chrome",
+                statusMode() === "SEL" &&
+                    wholePage.includes("Article heading") &&
+                    wholePage.includes("First comment body") &&
+                    wholePage.includes("const answer = 42") &&
+                    !wholePage.includes("Site navigation") &&
+                    !wholePage.includes("Sidebar chrome") &&
+                    !wholePage.includes("Footer chrome"),
+                `selection=${JSON.stringify(wholePage)}`
+            );
+            const wholeLength = wholePage.length;
+            press("i");
+            const shrunk = window.getSelection()?.toString() ?? "";
+            check(
+                "i shrinks selection to a smaller block",
+                statusMode() === "SEL" && shrunk.length > 0 && shrunk.length < wholeLength,
+                `length=${shrunk.length} whole=${wholeLength} selection=${JSON.stringify(shrunk)}`
+            );
+            press("o");
+            const expanded = window.getSelection()?.toString() ?? "";
+            check(
+                "o expands selection to a parent block",
+                statusMode() === "SEL" && expanded.length > shrunk.length,
+                `length=${expanded.length} shrunk=${shrunk.length} selection=${JSON.stringify(expanded)}`
+            );
+
+            // Regex selection inside the current selection.
+            press("%");
+            press("s");
+            const regexInput = commandInput();
+            const regexPrefix = document.querySelector("#elytra-command .elytra-command-prefix")?.textContent ?? "";
+            if (regexInput) {
+                regexInput.value = "comment";
+                regexInput.dispatchEvent(new Event("input", { bubbles: true }));
+                press("Enter", { target: regexInput });
+            }
+            check(
+                "s regex-selects all matching ranges",
+                regexPrefix === "s" &&
+                    statusMode() === "SEL" &&
+                    selectionHighlights().length === 3 &&
+                    (window.getSelection()?.toString() ?? "") === "comment" &&
+                    statusInfo().includes("3 ranges"),
+                `prefix=${regexPrefix} mode=${statusMode()} ranges=${selectionHighlights().length} active=${JSON.stringify(window.getSelection()?.toString() ?? "")} info=${statusInfo()}`
+            );
+
+            press("%");
+            press("S");
+            const splitInput = commandInput();
+            const splitPrefix = document.querySelector("#elytra-command .elytra-command-prefix")?.textContent ?? "";
+            if (splitInput) {
+                splitInput.value = "\\s+";
+                splitInput.dispatchEvent(new Event("input", { bubbles: true }));
+                press("Enter", { target: splitInput });
+            }
+            check(
+                "S splits selection into gap ranges",
+                splitPrefix === "S" && statusMode() === "SEL" && selectionHighlights().length > 5,
+                `prefix=${splitPrefix} mode=${statusMode()} ranges=${selectionHighlights().length} info=${statusInfo()}`
+            );
+
+            const copySelected = press("y");
+            check(
+                "y copies selection without leaving selection mode",
+                copySelected.defaultPrevented && statusMode() === "SEL",
+                `prevented=${copySelected.defaultPrevented} mode=${statusMode()} info=${statusInfo()}`
+            );
+            press("Escape");
+            check(
+                "escape exits selection mode and clears highlight",
+                statusMode() === "NOR" && selectionHighlights().length === 0 && (window.getSelection()?.toString() ?? "") === "",
+                `mode=${statusMode()} highlights=${selectionHighlights().length}`
+            );
+
+            press("v");
+            press("v");
+            check(
+                "v toggles selection mode off",
+                statusMode() === "NOR" && (window.getSelection()?.toString() ?? "") === "",
+                `mode=${statusMode()} selection=${JSON.stringify(window.getSelection()?.toString() ?? "")}`
+            );
+
+            press("V");
+            press("a");
+            press("a");
+            check(
+                "V block hint selects the first main block, not nav",
+                (window.getSelection()?.toString() ?? "") === "Article heading" && statusMode() === "SEL",
+                `selection=${JSON.stringify(window.getSelection()?.toString() ?? "")} mode=${statusMode()}`
+            );
+            press("Escape");
+
+            check("no unhandled page keydowns", pageKeydowns === 0, `pageKeydowns=${pageKeydowns}`);
+            finish();
+        }
+
+        const started = Date.now();
+        (function waitForBar() {
+            if (document.getElementById("elytra-status")) {
+                runTests();
+                return;
+            }
+            if (Date.now() - started > 1500) {
+                lines.push("FAIL statusbar never appeared");
+                finish();
+                return;
+            }
+            setTimeout(waitForBar, 25);
+        })();
+    </script>
+</body>
+</html>

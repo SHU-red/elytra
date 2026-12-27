@@ -103,9 +103,9 @@
             check("statusbar ready", Boolean(document.getElementById("elytra-status")) && statusMode() === "NOR", `${statusMode()} ${statusPreset()}`);
 
             // Block selection: first candidate is the heading (aa), third is the link paragraph (ca).
-            press("v");
+            press("V");
             check(
-                "v opens block selection hints",
+                "V opens block selection hints",
                 badges().length > 3 && statusMode() === "HINT" && statusInfo().includes("select"),
                 `badges=${badges().length} mode=${statusMode()} info=${statusInfo()}`
             );
@@ -130,7 +130,7 @@
                 `selection=${JSON.stringify(window.getSelection()?.toString() ?? "")} mode=${statusMode()}`
             );
 
-            press("v");
+            press("V");
             press("c");
             press("a");
             selection = window.getSelection()?.toString() ?? "";
@@ -401,7 +401,7 @@
 
             // Search selection with *.
             window.scrollTo(0, 0);
-            press("v");
+            press("V");
             press("d");
             press("a");
             check(
