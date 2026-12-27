@@ -5,7 +5,7 @@ export interface NavigationTarget {
     url: string;
 }
 
-export const START_PAGE_URL = "about:newtab";
+export const START_PAGE_PATH = "newtab.html";
 
 export interface ParsedCommand {
     name: string;

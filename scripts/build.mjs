@@ -20,6 +20,7 @@ await build({
         "content/elytra": path.join(srcDir, "content", "elytra.ts"),
         background: path.join(srcDir, "background.ts"),
         options: path.join(srcDir, "options", "options.ts"),
+        newtab: path.join(srcDir, "newtab", "newtab.ts"),
     },
     outdir: outDir,
     bundle: true,
@@ -33,6 +34,8 @@ for (const [from, to] of [
     ["content/elytra.css", "content/elytra.css"],
     ["options/options.html", "options.html"],
     ["options/options.css", "options.css"],
+    ["newtab/newtab.html", "newtab.html"],
+    ["newtab/newtab.css", "newtab.css"],
 ]) {
     await cp(path.join(srcDir, from), path.join(outDir, to));
 }

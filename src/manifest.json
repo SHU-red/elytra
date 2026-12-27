@@ -1,7 +1,7 @@
 {
     "manifest_version": 2,
     "name": "elytra",
-    "version": "0.8.0",
+    "version": "0.8.1",
     "description": "Helix-inspired modal keyboard navigation for the Ladybird browser.",
     "browser_specific_settings": {
         "gecko": {
@@ -10,6 +10,10 @@
         }
     },
     "permissions": ["<all_urls>", "storage", "tabs"],
+    "chrome_url_overrides": {
+        "newtab": "newtab.html"
+    },
+    "web_accessible_resources": ["newtab.html"],
     "background": {
         "scripts": ["background.js"],
         "persistent": true

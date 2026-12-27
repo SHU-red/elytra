@@ -32,7 +32,8 @@
         const lines = [];
         const results = document.getElementById("results");
         let pageKeydowns = 0;
-        window.addEventListener("keydown", () => {
+        window.addEventListener("keydown", event => {
+            if (event.key === "Shift") return;
             pageKeydowns += 1;
         });
 
@@ -120,6 +121,14 @@
                 "info popup sits above the statusbar",
                 Boolean(infoRect) && infoRect.bottom <= statusRect.top + 1,
                 `infoBottom=${infoRect?.bottom} statusTop=${statusRect.top}`
+            );
+            window.dispatchEvent(
+                new KeyboardEvent("keydown", { key: "Shift", shiftKey: true, bubbles: true, cancelable: true })
+            );
+            check(
+                "holding Shift keeps the pending prefix open",
+                shown(infoPanel()) && pendingStrip()?.textContent === "g" && statusMode() === "NOR",
+                `info=${shown(infoPanel())} pending=${pendingStrip()?.textContent} mode=${statusMode()}`
             );
             press("Escape");
             check(

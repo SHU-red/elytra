@@ -16,7 +16,7 @@ import {
     markdownLink,
     parseCommand,
     resolveInput,
-    START_PAGE_URL,
+    START_PAGE_PATH,
     type CommandCandidate,
     type NavigationTarget,
 } from "./commands";
@@ -593,7 +593,7 @@ function install(): void {
     function goHome(newTab: boolean): void {
         if (!newTab) {
             try {
-                location.assign(START_PAGE_URL);
+                location.assign(browser.runtime.getURL(START_PAGE_PATH));
                 return;
             } catch (error) {
                 console.error("elytra: goHome failed", error);
@@ -875,7 +875,9 @@ function install(): void {
         status.preset.textContent = keymap.label;
         status.preset.title = presetTitle();
         refreshSiteControl();
-        const title = `${location.host}${location.pathname}`;
+        const title = document.documentElement.hasAttribute("data-elytra-start")
+            ? "newtab"
+            : `${location.host}${location.pathname}`;
         if (title !== lastTitle) {
             lastTitle = title;
             status.title.textContent = title;
@@ -2471,6 +2473,18 @@ function install(): void {
 
     function onKeyDown(event: KeyboardEvent): void {
         if (event.isComposing || event.key === "Dead" || event.key === "Process") return;
+        if (
+            event.key === "Shift" ||
+            event.key === "Control" ||
+            event.key === "Alt" ||
+            event.key === "AltGraph" ||
+            event.key === "Meta" ||
+            event.key === "CapsLock" ||
+            event.key === "NumLock" ||
+            event.key === "ScrollLock"
+        ) {
+            return;
+        }
 
         refreshAccessState();
 
