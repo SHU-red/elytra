@@ -238,6 +238,22 @@
             check("gw alias opens hints", badges().length === 30, `badges=${badges().length}`);
             press("Escape");
 
+            const focusWrap = document.createElement("div");
+            focusWrap.tabIndex = 0;
+            const wrappedLink = document.createElement("a");
+            wrappedLink.id = "wrapped-link";
+            wrappedLink.href = "#wrapped";
+            wrappedLink.textContent = "Wrapped link";
+            focusWrap.append(wrappedLink);
+            document.getElementById("many")?.before(focusWrap);
+            press("f");
+            check("focusable container does not hide child link hints", badges().length === 31, `badges=${badges().length}`);
+            press("d");
+            press("a");
+            check("hint activates link inside focusable container", location.hash === "#wrapped", `hash=${location.hash}`);
+            press("Escape");
+            focusWrap.remove();
+
             press("j");
             check("j scrolls down", scrollY > 0, `scrollY=${scrollY}`);
             press("g");

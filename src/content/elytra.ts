@@ -1043,10 +1043,9 @@ function install(): void {
             if (!isVisible(el)) continue;
             const rect = el.getBoundingClientRect();
             if (rect.bottom <= 0 || rect.right <= 0 || rect.top >= innerHeight || rect.left >= innerWidth) continue;
-            if (visible.some(other => other !== el && other.contains(el))) continue;
             visible.push(el);
         }
-        return visible;
+        return visible.filter(el => !visible.some(other => other !== el && withinRoot(other, el)));
     }
 
     function isChromeElement(el: Element): boolean {
