@@ -33,6 +33,8 @@ interface FindState {
     bar: HTMLDivElement;
     input: HTMLInputElement;
     count: HTMLSpanElement;
+    index: HTMLDivElement;
+    ticks: HTMLSpanElement[];
 }
 
 interface StatusBar {
@@ -52,6 +54,7 @@ const HINT_SELECTOR =
     'a[href], button, [role="link"], [role="button"], summary, [onclick], [tabindex]:not([tabindex="-1"])';
 const FIND_EXCLUDED_SELECTOR =
     "#elytra-status, #elytra-find, #elytra-hint-layer, script, style, noscript, textarea, input, select, option, svg, [contenteditable]:not([contenteditable='false'])";
+const FIND_LINK_SELECTOR = 'a[href], [role="link"]';
 const FIELD_TYPES: Readonly<Record<string, true>> = {
     text: true,
     search: true,
@@ -646,10 +649,60 @@ function install(): void {
         state.count.textContent = `${state.active >= 0 ? state.active + 1 : 0}/${total}`;
     }
 
+    function updateFindIndex(state: FindState): void {
+        const matches = state.matches;
+        const docHeight = document.documentElement.scrollHeight;
+        if (matches.length === 0 || docHeight <= innerHeight + 1) {
+            state.index.classList.add("elytra-find-index--hidden");
+            state.index.replaceChildren();
+            state.ticks = [];
+            return;
+        }
+        state.index.classList.remove("elytra-find-index--hidden");
+        if (state.ticks.length !== matches.length) {
+            const ticks: HTMLSpanElement[] = [];
+            const fragment = document.createDocumentFragment();
+            for (let i = 0; i < matches.length; i++) {
+                const tick = document.createElement("span");
+                tick.className = "elytra-find-tick";
+                fragment.appendChild(tick);
+                ticks.push(tick);
+            }
+            state.index.replaceChildren(fragment);
+            state.ticks = ticks;
+        }
+        const scrollTop = window.scrollY;
+        for (let i = 0; i < matches.length; i++) {
+            const rect = matches[i].getBoundingClientRect();
+            const top = Math.min(100, Math.max(0, ((rect.top + scrollTop) / docHeight) * 100));
+            state.ticks[i].style.top = `${top}%`;
+        }
+    }
+
+    function activeFindLink(): HTMLElement | null {
+        const state = findState;
+        if (!state || state.active < 0 || state.active >= state.matches.length) return null;
+        const match = state.matches[state.active];
+        return (match?.closest(FIND_LINK_SELECTOR) as HTMLElement | null) ?? null;
+    }
+
+    function activateFindLink(link: HTMLElement): void {
+        closeFindBar();
+        refreshStatus();
+        try {
+            link.click();
+        } catch (error) {
+            console.error("elytra: click failed", error);
+        }
+    }
+
     function setActiveFind(state: FindState, index: number): void {
         state.active = index;
         for (let i = 0; i < state.matches.length; i++) {
             state.matches[i].classList.toggle("elytra-find-match--active", i === index);
+        }
+        for (let i = 0; i < state.ticks.length; i++) {
+            state.ticks[i].classList.toggle("elytra-find-tick--active", i === index);
         }
         updateFindCount(state);
         const match = index >= 0 ? state.matches[index] : null;
@@ -714,6 +767,7 @@ function install(): void {
         state.query = query;
         clearFindMarks(state);
         if (query.length > 0) wrapFindMatches(state, query);
+        updateFindIndex(state);
         if (state.matches.length > 0) setActiveFind(state, 0);
         else updateFindCount(state);
         refreshStatus();
@@ -740,12 +794,18 @@ function install(): void {
         count.textContent = "0/0";
         const hint = document.createElement("span");
         hint.className = "elytra-find-hint";
-        hint.textContent = "Enter next · Shift-Enter prev · Esc close";
+        hint.textContent = "Enter open/next · Shift-Enter prev · Esc close";
         bar.append(prefix, input, count, hint);
         bar.addEventListener("click", event => event.stopPropagation());
+        // Keep typed query keys out of site keydown shortcuts while leaving text input untouched.
+        bar.addEventListener("keydown", event => event.stopPropagation());
         input.addEventListener("input", () => updateFindQuery(input.value));
-        document.documentElement.appendChild(bar);
-        findState = { open: false, query: "", matches: [], active: -1, bar, input, count };
+        const index = document.createElement("div");
+        index.id = "elytra-find-index";
+        index.className = "elytra-find-index--hidden";
+        index.setAttribute("aria-hidden", "true");
+        document.documentElement.append(bar, index);
+        findState = { open: false, query: "", matches: [], active: -1, bar, input, count, index, ticks: [] };
         return findState;
     }
 
@@ -773,6 +833,7 @@ function install(): void {
         const state = findState;
         if (!state) return;
         clearFindMarks(state);
+        state.index.remove();
         state.bar.remove();
         findState = null;
     }
@@ -797,12 +858,23 @@ function install(): void {
         if (!state || document.activeElement !== state.input) return;
         if (event.key === "Escape" && !event.ctrlKey && !event.altKey && !event.metaKey) {
             consume(event);
-            clearFind();
+            if (state.matches.length === 0) clearFind();
+            else {
+                closeFindBar();
+                refreshStatus();
+            }
             return;
         }
         if (event.key === "Enter" && !event.ctrlKey && !event.altKey && !event.metaKey) {
             consume(event);
             if (state.matches.length === 0) return;
+            if (!event.shiftKey) {
+                const link = activeFindLink();
+                if (link) {
+                    activateFindLink(link);
+                    return;
+                }
+            }
             closeFindBar();
             const delta = event.shiftKey ? -1 : 1;
             const next =
@@ -936,6 +1008,15 @@ function install(): void {
             return;
         }
 
+        if (findState && findState.matches.length > 0 && key === "Enter" && !event.shiftKey) {
+            const link = activeFindLink();
+            if (link) {
+                consume(event);
+                activateFindLink(link);
+                return;
+            }
+        }
+
         if (key === "g" && !event.shiftKey) {
             consume(event);
             prefix = "g";
@@ -1002,6 +1083,9 @@ function install(): void {
     window.addEventListener("keydown", onKeyDown, true);
     window.addEventListener("scroll", refreshStatusSoon, true);
     window.addEventListener("resize", refreshStatusSoon);
+    window.addEventListener("resize", () => {
+        if (findState) updateFindIndex(findState);
+    });
     window.addEventListener("popstate", refreshStatusSoon);
     window.addEventListener("hashchange", refreshStatusSoon);
     window.addEventListener(

@@ -5,7 +5,8 @@
    (honey/lilac/mint) are used only for text, borders and glows — never as a background behind white text. */
 #elytra-status,
 #elytra-hint-layer,
-#elytra-find {
+#elytra-find,
+#elytra-find-index {
     --hx-bg: #3b224c;
     --hx-bg-alt: #281733;
     --hx-bg-elev: #452859;
@@ -306,14 +307,61 @@
 }
 
 .elytra-find-match {
-    background-color: #452859 !important;
-    color: #ffffff !important;
-    border-radius: 2px !important;
-    box-shadow: 0 0 0 1px rgba(219, 191, 239, 0.55) !important;
+    background-color: #dbbfef !important;
+    color: #1d1129 !important;
+    border-radius: 3px !important;
+    box-shadow: 0 0 0 1px #1d1129, 0 0 0 2px rgba(219, 191, 239, 0.9), 0 0 10px rgba(164, 160, 232, 0.65) !important;
+    -webkit-box-decoration-break: clone !important;
+    box-decoration-break: clone !important;
 }
 
 .elytra-find-match--active {
-    background-color: #281733 !important;
-    color: #ffffff !important;
-    box-shadow: 0 0 0 2px #efba5d !important;
+    background-color: #efba5d !important;
+    color: #1d1129 !important;
+    box-shadow: 0 0 0 2px #1d1129, 0 0 0 4px #efba5d, 0 0 0 6px rgba(239, 186, 93, 0.42), 0 0 20px rgba(239, 186, 93, 0.9) !important;
+}
+
+#elytra-find-index {
+    position: fixed !important;
+    top: 10px !important;
+    bottom: 44px !important;
+    right: 18px !important;
+    width: 14px !important;
+    z-index: 2147483646 !important;
+    pointer-events: none !important;
+    user-select: none !important;
+}
+
+#elytra-find-index::before {
+    content: "" !important;
+    position: absolute !important;
+    top: 0 !important;
+    bottom: 0 !important;
+    right: 6px !important;
+    width: 2px !important;
+    border-radius: 2px !important;
+    background: rgba(219, 191, 239, 0.18) !important;
+}
+
+#elytra-find-index.elytra-find-index--hidden {
+    display: none !important;
+}
+
+.elytra-find-tick {
+    position: absolute !important;
+    right: 1px !important;
+    width: 12px !important;
+    height: 4px !important;
+    border-radius: 2px !important;
+    background: var(--hx-lilac) !important;
+    box-shadow: 0 0 0 1px #1d1129, 0 0 6px rgba(164, 160, 232, 0.55) !important;
+    transform: translateY(-50%) !important;
+}
+
+.elytra-find-tick--active {
+    right: 0 !important;
+    width: 14px !important;
+    height: 6px !important;
+    background: var(--hx-honey) !important;
+    box-shadow: 0 0 0 1px #1d1129, 0 0 0 2px rgba(239, 186, 93, 0.9), 0 0 12px rgba(239, 186, 93, 0.85) !important;
 }
