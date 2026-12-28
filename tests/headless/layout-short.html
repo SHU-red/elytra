@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Elytra short root layout test</title>
+    <style>
+        html, body { margin: 0; }
+        body { min-height: 100vh; display: flex; flex-direction: column; font: 16px/1.5 sans-serif; }
+        main { flex: 1; }
+        footer { height: 80px; background: #ddd; }
+        #results { position: fixed; left: 0; top: 0; margin: 0; font: 12px/1.4 monospace; white-space: pre; z-index: 1; }
+    </style>
+</head>
+<body>
+    <main>page content</main>
+    <footer id="page-footer">Footer</footer>
+    <pre id="results"></pre>
+    <script>
+        const lines = [];
+        const results = document.getElementById("results");
+        const footer = document.getElementById("page-footer");
+
+        function check(name, condition, detail = "") {
+            lines.push(`${condition ? "PASS" : "FAIL"} ${name}${detail ? `: ${detail}` : ""}`);
+        }
+        function finish() {
+            const failures = lines.filter(line => line.startsWith("FAIL"));
+            lines.push(failures.length === 0 ? "SUMMARY: ALL PASS" : `SUMMARY: ${failures.length} FAILED`);
+            results.textContent = lines.join("\n");
+        }
+        function runTests() {
+            const bar = document.getElementById("elytra-status")?.getBoundingClientRect();
+            const footerRect = footer.getBoundingClientRect();
+            check("statusbar is present", Boolean(bar) && Math.abs(bar.height - 30) < 0.5);
+            check(
+                "short root page footer is visible above the statusbar without scrolling",
+                Boolean(bar) && footerRect.bottom <= bar.top + 0.5 && footerRect.top >= 0,
+                `footer=${footerRect.top}-${footerRect.bottom} barTop=${bar?.top} scrollY=${scrollY}`
+            );
+        }
+        const started = Date.now();
+        (function waitForBar() {
+            if (document.getElementById("elytra-status")) {
+                runTests();
+                finish();
+                return;
+            }
+            if (Date.now() - started > 1500) {
+                lines.push("FAIL statusbar never appeared");
+                finish();
+                return;
+            }
+            setTimeout(waitForBar, 25);
+        })();
+    </script>
+</body>
+</html>

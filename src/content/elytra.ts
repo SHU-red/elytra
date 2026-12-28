@@ -494,8 +494,44 @@ function install(): void {
         return best ?? root;
     }
 
+    function isVerticalScrollContainer(el: Element): boolean {
+        if (el === document.documentElement || el === document.body) return false;
+        const overflow = getComputedStyle(el).overflowY;
+        if (overflow !== "auto" && overflow !== "scroll" && overflow !== "overlay") return false;
+        return el.scrollHeight > el.clientHeight + 1;
+    }
+
+    function ensureScrollClearance(el: Element | null): void {
+        if (!el || el === document.documentElement || el === document.body) return;
+        if (!(el instanceof HTMLElement) || el.classList.contains("elytra-scroll-clearance")) return;
+        if (!isVerticalScrollContainer(el)) return;
+        const rect = el.getBoundingClientRect();
+        if (rect.width * rect.height < innerWidth * innerHeight * 0.25) return;
+        const barTop = status ? status.root.getBoundingClientRect().top : innerHeight - 30;
+        if (rect.bottom <= barTop + 1) return;
+        const base = parseFloat(getComputedStyle(el).paddingBottom) || 0;
+        el.style.setProperty("--elytra-clearance-base", `${base}px`);
+        el.classList.add("elytra-scroll-clearance");
+    }
+
+    function refreshScrollClearance(): void {
+        if (!document.body) return;
+        const points: Array<[number, number]> = [[innerWidth / 2, innerHeight / 2]];
+        if (lastPointer && lastPointer.x >= 0 && lastPointer.y >= 0 && lastPointer.x < innerWidth && lastPointer.y < innerHeight) {
+            points.unshift([lastPointer.x, lastPointer.y]);
+        }
+        for (const [x, y] of points) {
+            let node = deepElementFromPoint(x, y);
+            while (node && node !== document.documentElement) {
+                ensureScrollClearance(node);
+                node = parentAcrossShadow(node);
+            }
+        }
+    }
+
     function scrollByOffset(left: number, top: number): void {
         const target = scrollTarget(top !== 0 ? "y" : "x");
+        if (top !== 0) ensureScrollClearance(target);
         if (target === (document.scrollingElement ?? document.documentElement)) {
             window.scrollBy(left, top);
             return;
@@ -506,6 +542,7 @@ function install(): void {
 
     function scrollToTop(): void {
         const target = scrollTarget("y");
+        ensureScrollClearance(target);
         if (target === (document.scrollingElement ?? document.documentElement)) {
             window.scrollTo(0, 0);
             return;
@@ -515,6 +552,7 @@ function install(): void {
 
     function scrollToBottom(): void {
         const target = scrollTarget("y");
+        ensureScrollClearance(target);
         if (target === (document.scrollingElement ?? document.documentElement)) {
             window.scrollTo(0, document.documentElement.scrollHeight);
             return;
@@ -3809,7 +3847,9 @@ function install(): void {
     window.addEventListener("keydown", onKeyDown, true);
     window.addEventListener(
         "scroll",
-        () => {
+        event => {
+            const target = event.composedPath?.()[0] ?? event.target;
+            if (target instanceof Element) ensureScrollClearance(target);
             if (findState && !findFocusFrame) {
                 findFocusFrame = requestAnimationFrame(() => {
                     findFocusFrame = 0;
@@ -3822,6 +3862,7 @@ function install(): void {
     );
     window.addEventListener("resize", refreshStatusSoon);
     window.addEventListener("resize", () => {
+        refreshScrollClearance();
         if (findState) {
             updateFindIndex(findState);
             updateFindFocus(findState);
@@ -3865,6 +3906,12 @@ function install(): void {
     });
     ensureStatusBar();
     if (!status) window.addEventListener("DOMContentLoaded", ensureStatusBar, { once: true });
+    if (document.readyState === "loading") {
+        window.addEventListener("DOMContentLoaded", refreshScrollClearance, { once: true });
+    } else {
+        refreshScrollClearance();
+    }
+    window.addEventListener("load", refreshScrollClearance, { once: true });
     try {
         browser.storage.local
             .get({ keymap: DEFAULT_KEYMAP, enabled: true, ignoredPatterns: [] })

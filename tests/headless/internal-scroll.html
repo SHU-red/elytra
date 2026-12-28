@@ -8,6 +8,7 @@
         #inner_wrapper { width: 100%; height: 100%; overflow: auto; }
         #content { position: relative; width: 1600px; height: 4000px; padding: 24px; box-sizing: border-box; }
         pre { font: 14px/1.4 monospace; white-space: pre-wrap; }
+        footer { height: 80px; background: #ddd; }
     </style>
 </head>
 <body>
@@ -19,6 +20,7 @@
             <p id="find-bottom" style="position: absolute; left: 24px; top: 3600px">marker bottom</p>
             <pre id="results"></pre>
         </div>
+        <footer id="inner-footer">Footer</footer>
     </div>
     <script>
         const lines = [];
@@ -70,6 +72,13 @@
             "ge scrolls inner container to bottom",
             inner.scrollTop + inner.clientHeight >= inner.scrollHeight - 2,
             `inner=${inner.scrollTop} max=${inner.scrollHeight - inner.clientHeight}`
+        );
+        const footerRect = document.getElementById("inner-footer").getBoundingClientRect();
+        const statusRect = document.getElementById("elytra-status").getBoundingClientRect();
+        check(
+            "inner scroller footer is not covered by the statusbar",
+            footerRect.bottom <= statusRect.top + 0.5 && footerRect.top >= 0,
+            `footer=${footerRect.top}-${footerRect.bottom} barTop=${statusRect.top}`
         );
 
         press("g");
