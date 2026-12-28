@@ -6,6 +6,7 @@ import {
     intersectsViewport,
     isChromeElement,
     isVisible,
+    parentAcrossShadow,
     queryAllDeep,
     withinRoot,
 } from "./dom";
@@ -93,7 +94,36 @@ export function collectSelectableBlocks(): HTMLElement[] {
     const explicitBlocks = explicit.filter(
         el => !repeated.some(block => block !== el && block.contains(el))
     );
-    const all = new Set<HTMLElement>([...repeated, ...explicitBlocks]);
+    const genericBlocks: HTMLElement[] = [];
+    for (const el of queryAllDeep<HTMLElement>("div, span, label, a, summary, strong, em, small, b, i, time")) {
+        if (!withinRoot(el, root) || isChromeElement(el) || !isVisible(el)) continue;
+        if (!intersectsViewport(el.getBoundingClientRect())) continue;
+        if ((el.textContent ?? "").trim().length < 8) continue;
+        if (getComputedStyle(el).display === "inline") continue;
+        if (repeated.some(block => block === el || block.contains(el))) continue;
+        if (explicitBlocks.some(block => block === el || block.contains(el))) continue;
+        let insideBlock = false;
+        for (let parent = parentAcrossShadow(el); parent && parent !== root; parent = parentAcrossShadow(parent)) {
+            if (parent.matches(BLOCK_SELECTOR)) {
+                insideBlock = true;
+                break;
+            }
+        }
+        if (insideBlock) continue;
+        if (
+            Array.from(el.children).some(
+                child =>
+                    child instanceof HTMLElement &&
+                    (child.textContent ?? "").trim().length > 0 &&
+                    getComputedStyle(child).display !== "inline"
+            )
+        ) {
+            continue;
+        }
+        genericBlocks.push(el);
+    }
+
+    const all = new Set<HTMLElement>([...repeated, ...explicitBlocks, ...genericBlocks]);
     return Array.from(all)
         .filter(el => !Array.from(all).some(other => other !== el && el.contains(other)))
         .sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));

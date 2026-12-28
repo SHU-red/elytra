@@ -469,6 +469,28 @@
             press("Escape");
             tiles.remove();
 
+            const leafWrap = document.createElement("div");
+            leafWrap.innerHTML = `<div class="leaf">Leaf block text</div><div class="leaf">Second leaf block</div>`;
+            document.getElementById("article")?.append(leafWrap);
+            const leafRect = leafWrap.children[0].getBoundingClientRect();
+            window.dispatchEvent(
+                new MouseEvent("mousemove", {
+                    bubbles: true,
+                    cancelable: true,
+                    clientX: leafRect.left + 10,
+                    clientY: leafRect.top + leafRect.height / 2,
+                })
+            );
+            press("v");
+            const leafSelection = window.getSelection()?.toString() ?? "";
+            check(
+                "v selects a standalone leaf div block",
+                statusMode() === "SEL" && leafSelection.includes("Leaf block text"),
+                `mode=${statusMode()} selection=${JSON.stringify(leafSelection)}`
+            );
+            press("Escape");
+            leafWrap.remove();
+
             check("no unhandled page keydowns", pageKeydowns === 0, `pageKeydowns=${pageKeydowns}`);
             finish();
         }
