@@ -474,10 +474,14 @@
                     document.getElementById("elytra-status")?.classList.contains("is-editing"),
                 `${statusMode()} | ${document.querySelector("#elytra-find .elytra-find-count")?.textContent} | ${statusInfo()}`
             );
+            const findEditPopup = document.getElementById("elytra-info")?.textContent ?? "";
             check(
-                "status prompt teaches lock and cancel",
-                statusInfo() === "Enter lock · Esc cancel",
-                statusInfo()
+                "search keys live in Find info popup only",
+                statusInfo() === "find 1/2" &&
+                    findEditPopup.includes("Lock search") &&
+                    findEditPopup.includes("Cancel") &&
+                    !statusInfo().includes("Enter"),
+                `info=${statusInfo()} popup=${findEditPopup}`
             );
             const lockEnter = findInput ? press("Enter", { target: findInput }) : null;
             check(
@@ -511,7 +515,12 @@
                     rightRay.left >= frameRectBefore.right,
                 `rays=${rays.length} crosshair=${crosshair ? getComputedStyle(crosshair).display : "missing"}`
             );
-            check("locked link match advertises enter open", statusInfo().includes("Enter open"), statusInfo());
+            const findLockPopup = document.getElementById("elytra-info")?.textContent ?? "";
+            check(
+                "locked link match advertises open link in info popup only",
+                findLockPopup.includes("Open link") && !statusInfo().includes("Enter open"),
+                `info=${statusInfo()} popup=${findLockPopup}`
+            );
             press("n");
             check(
                 "n jumps to next search match",
@@ -614,7 +623,8 @@
                     activeLinkId() === "link2" &&
                     activeTickIndex() === 1 &&
                     statusInfo().includes("/link") &&
-                    statusInfo().includes("Enter open") &&
+                    !statusInfo().includes("Enter open") &&
+                    (document.getElementById("elytra-info")?.textContent ?? "").includes("Open link") &&
                     Boolean(document.getElementById("elytra-find")?.classList.contains("elytra-find--hidden")) &&
                     statusMode() === "LOCK",
                 `matches=${findCount()} link=${activeLinkId()} info=${statusInfo()} mode=${statusMode()}`

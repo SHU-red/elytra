@@ -161,10 +161,14 @@
 
             // Yank prefix + hint actions.
             const yn = press("y");
+            const yankPopup = document.getElementById("elytra-info")?.textContent ?? "";
             check(
-                "y starts the yank prefix",
-                yn.defaultPrevented && statusInfo().includes("yank"),
-                `prevented=${yn.defaultPrevented} info=${statusInfo()}`
+                "y starts the yank prefix popup only",
+                yn.defaultPrevented &&
+                    yankPopup.includes("Yank") &&
+                    yankPopup.includes("Markdown link") &&
+                    !statusInfo().includes("yank:"),
+                `prevented=${yn.defaultPrevented} info=${statusInfo()} popup=${yankPopup}`
             );
             const yf = press("f");
             check(
@@ -235,13 +239,16 @@
                 completionInput.dispatchEvent(new Event("input", { bubbles: true }));
             }
             const completionHint = document.querySelector("#elytra-command .elytra-command-hint");
+            const commandPopup = document.getElementById("elytra-info")?.textContent ?? "";
             check(
-                "command prompt hints matching completions",
+                "command prompt keys live in the info popup only",
                 Boolean(completionInput) &&
-                    statusInfo() === "Tab complete · Enter run · Esc" &&
+                    statusInfo() === "" &&
+                    commandPopup.includes("Run command") &&
+                    commandPopup.includes("Cancel") &&
                     Boolean(completionHint?.textContent?.includes("tabnew [url]")) &&
                     Boolean(completionHint?.textContent?.includes("1/4")),
-                `info=${statusInfo()} hint=${completionHint?.textContent ?? "missing"}`
+                `info=${statusInfo()} popup=${commandPopup} hint=${completionHint?.textContent ?? "missing"}`
             );
             check(
                 "typing filters the completion menu without preselecting",
@@ -495,10 +502,14 @@
             press("Escape");
 
             press("g");
+            const gotoPopup = document.getElementById("elytra-info")?.textContent ?? "";
             check(
-                "goto prefix advertises home",
-                statusMode() === "NOR" && statusInfo().includes("h/H home"),
-                `mode=${statusMode()} info=${statusInfo()}`
+                "goto prefix advertises home in the info popup only",
+                statusMode() === "NOR" &&
+                    gotoPopup.includes("Home") &&
+                    !statusInfo().includes("h/H home") &&
+                    !statusInfo().includes("goto:"),
+                `mode=${statusMode()} info=${statusInfo()} popup=${gotoPopup}`
             );
             const cancelGoto = press("x");
             check(

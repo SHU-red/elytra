@@ -209,7 +209,7 @@ function install(): void {
     let selectionEnds: { anchor: number; focus: number } | null = null;
     let selectionLineRange: { start: number; end: number } | null = null;
     let selectionSiblings: { parent: HTMLElement; blocks: HTMLElement[]; start: number; end: number } | null = null;
-    let selectionInfoTimer = 0;
+    let modalInfoSignature = "";
     let lastPointer: { x: number; y: number } | null = null;
     let commandPrompt: CommandPrompt | null = null;
     let helpOverlay: HelpOverlay | null = null;
@@ -310,7 +310,7 @@ function install(): void {
             pendingKeysEl.textContent = "";
             pendingKeysEl.classList.add("elytra-pending--hidden");
         }
-        if (keyInfoEl) keyInfoEl.classList.add("elytra-info--hidden");
+        hideModalInfo();
     }
 
     function showInfoPopup(titleText: string, rows: ReadonlyArray<{ key: string; description: string }>): void {
@@ -335,40 +335,112 @@ function install(): void {
         keyInfoEl.classList.remove("elytra-info--hidden");
     }
 
-    function showSelectionInfo(): void {
-        showInfoPopup("Selection", [
-            { key: "h/l · j/k", description: "select char / visual line" },
-            { key: "i/o", description: "add previous / next sibling block" },
-            { key: "Alt-p/Alt-n", description: "move selection prev / next block" },
-            { key: "Alt-a", description: "select all sibling blocks" },
-            { key: "Alt-o/Alt-i", description: "expand / shrink block" },
-            { key: "x · X · Alt-x", description: "select row / line bounds" },
-            { key: "% · s · S", description: "all · regex · split" },
-            { key: "Esc", description: "clear selection" },
-        ]);
-        clearTimeout(selectionInfoTimer);
-        selectionInfoTimer = window.setTimeout(() => {
-            selectionInfoTimer = 0;
-            if (!selectState || !keyInfoEl) return;
-            keyInfoEl.classList.add("elytra-info--hidden");
-        }, 4500);
+    function hideModalInfo(): void {
+        modalInfoSignature = "";
+        if (keyInfoEl) keyInfoEl.classList.add("elytra-info--hidden");
     }
 
-    function hideSelectionInfo(): void {
-        if (selectionInfoTimer) {
-            clearTimeout(selectionInfoTimer);
-            selectionInfoTimer = 0;
+    function modalInfoFor(mode: Mode): {
+        signature: string;
+        title: string;
+        rows: ReadonlyArray<{ key: string; description: string }>;
+    } | null {
+        if (prefix) {
+            const info = prefixInfo(prefix, keymap);
+            return { signature: `prefix:${prefix}:${keymap.id}`, title: info.title, rows: info.rows };
         }
-        if (!prefix && keyInfoEl) keyInfoEl.classList.add("elytra-info--hidden");
+        if (mode === "select" && selectState) {
+            return {
+                signature: "selection",
+                title: "Selection",
+                rows: [
+                    { key: "h/l · j/k", description: "select char / visual line" },
+                    { key: "i/o", description: "add previous / next sibling block" },
+                    { key: "Alt-p/Alt-n", description: "move selection prev / next block" },
+                    { key: "Alt-a", description: "select all sibling blocks" },
+                    { key: "Alt-o/Alt-i", description: "expand / shrink block" },
+                    { key: "x · X · Alt-x", description: "select row / line bounds" },
+                    { key: "% · s · S", description: "all · regex · split" },
+                    { key: "Esc", description: "clear selection" },
+                ],
+            };
+        }
+        if (mode === "command" && commandPrompt) {
+            if (commandPrompt.kind === "regex") {
+                const split = commandPrompt.regexMode === "split";
+                return {
+                    signature: `prompt:regex:${split ? "split" : "select"}`,
+                    title: split ? "Split selection" : "Select matches",
+                    rows: [
+                        { key: "Enter", description: split ? "Split selection" : "Select matches" },
+                        { key: "Esc", description: "Cancel" },
+                    ],
+                };
+            }
+            if (commandPrompt.kind === "url") {
+                const newTab = commandPrompt.newTab;
+                return {
+                    signature: `prompt:url:${newTab ? "new" : "current"}`,
+                    title: newTab ? "Open URL in new tab" : "Open URL",
+                    rows: [
+                        { key: "Tab / Shift-Tab", description: "Complete next / previous" },
+                        { key: "Enter", description: newTab ? "Open in new tab" : "Open" },
+                        { key: "Esc", description: "Cancel" },
+                    ],
+                };
+            }
+            return {
+                signature: "prompt:command",
+                title: "Command",
+                rows: [
+                    { key: "Tab / Shift-Tab", description: "Complete next / previous" },
+                    { key: "Enter", description: "Run command" },
+                    { key: "Esc", description: "Cancel" },
+                ],
+            };
+        }
+        if (mode === "find" && findState) {
+            if (findState.open) {
+                return {
+                    signature: "find:edit",
+                    title: "Find",
+                    rows: [
+                        { key: "Enter", description: "Lock search" },
+                        { key: "Esc", description: "Cancel" },
+                    ],
+                };
+            }
+            const hasLink = Boolean(activeFindLink());
+            return {
+                signature: `find:lock:${hasLink ? "link" : "plain"}`,
+                title: "Find",
+                rows: [
+                    { key: "n / N", description: "Next / previous match" },
+                    ...(hasLink ? [{ key: "Enter", description: "Open link" }] : []),
+                    { key: "Esc", description: "Clear search" },
+                ],
+            };
+        }
+        return null;
+    }
+
+    function syncModalInfo(mode: Mode): void {
+        if (!keyInfoEl) return;
+        const spec = modalInfoFor(mode);
+        if (!spec) {
+            if (modalInfoSignature) hideModalInfo();
+            return;
+        }
+        if (spec.signature === modalInfoSignature && !keyInfoEl.classList.contains("elytra-info--hidden")) return;
+        modalInfoSignature = spec.signature;
+        showInfoPopup(spec.title, spec.rows);
     }
 
     function showPrefixUi(next: PrefixKey): void {
-        const info = prefixInfo(next, keymap);
         if (pendingKeysEl) {
             pendingKeysEl.textContent = next;
             pendingKeysEl.classList.remove("elytra-pending--hidden");
         }
-        showInfoPopup(info.title, info.rows);
     }
 
     function clearPrefix(): void {
@@ -460,7 +532,7 @@ function install(): void {
         selectionEnds = null;
         selectionLineRange = null;
         selectionSiblings = null;
-        hideSelectionInfo();
+        hideModalInfo();
         try {
             CSS.highlights?.delete(SELECTION_HIGHLIGHT);
         } catch {}
@@ -967,32 +1039,20 @@ function install(): void {
             }
         } else if (mode === "find" && findState) {
             const state = findState;
-            if (state.open) {
-                info = "Enter lock · Esc cancel";
-            } else {
-                const total = state.matches.length;
-                const position = total === 0 ? "0/0" : `${state.active >= 0 ? state.active + 1 : 0}/${total}`;
-                info = `find ${position}`;
+            const total = state.matches.length;
+            const position = total === 0 ? "0/0" : `${state.active >= 0 ? state.active + 1 : 0}/${total}`;
+            info = `find ${position}`;
+            if (!state.open) {
                 const prefix = state.direction < 0 ? "?" : "/";
                 if (state.query) info += ` · ${prefix}${state.query}`;
-                if (activeFindLink()) info += " · Enter open";
             }
         } else if (mode === "select" && selectState) {
             const rangeLabel = selectState.ranges.length > 1 ? `${selectState.ranges.length} ranges · ` : "";
-            info = `selected ${rangeLabel}${selectState.text.length} chars · h/l/j/k adjust · y copy${selectState.link ? " · Enter open" : ""}`;
+            info = `selected ${rangeLabel}${selectState.text.length} chars`;
         } else if (mode === "command" && commandPrompt) {
-            info =
-                commandPrompt.kind === "regex"
-                    ? commandPrompt.regexMode === "split"
-                        ? "Enter split · Esc cancel"
-                        : "Enter select · Esc cancel"
-                    : commandPrompt.kind === "command"
-                      ? "Tab complete · Enter run · Esc"
-                      : commandPrompt.newTab
-                        ? "Enter open in new tab · Esc cancel"
-                        : "Enter open · Esc cancel";
+            info = "";
         } else if (mode === "help") {
-            info = "keybinds · Esc close";
+            info = "keybinds";
         } else if (mode === "insert") {
             const el = deepActiveElement() as HTMLElement | null;
             info = el?.getAttribute("placeholder") || el?.id || "editable";
@@ -1003,14 +1063,8 @@ function install(): void {
         } else {
             info = scrollLabel();
         }
-        if (mode === "normal") {
-            if (prefix === "g") info = "goto: g top · e bottom · i input · w hints · h/H home · t/T tab · 0/$ first/last · u/U url · ? help";
-            else if (prefix === "y") info = "yank: y url · t title · m markdown · s selection · f link · F md link";
-            else if (prefix === "m") info = "mark: press a-z";
-            else if (prefix === "'") info = "jump: press a-z mark · ' last";
-            else if (prefix === "z") info = "align find: z center · t top · b bottom";
-        }
         if (flashNote) info = flashNote;
+        syncModalInfo(mode);
         status.info.textContent = info;
         status.findButton.title = isActive() ? "Search page (/)" : "Open elytra settings";
         status.info.title = !isActive()
@@ -1322,7 +1376,6 @@ function install(): void {
             clearSelectionState(false);
             const range = selection.getRangeAt(0).cloneRange();
             setSelectionRanges([range], elementForRange(range));
-            showSelectionInfo();
             return;
         }
         clearSelectionState();
@@ -1342,7 +1395,6 @@ function install(): void {
         if (index < 0) index = blocks.findIndex(el => el.getBoundingClientRect().top >= 0);
         if (index < 0) index = 0;
         selectBlock(blocks[index]);
-        showSelectionInfo();
     }
 
     function shrinkSelection(): void {
@@ -2151,7 +2203,6 @@ function install(): void {
         exitHints();
         if (action === "select") {
             selectBlock(el);
-            showSelectionInfo();
             return;
         }
         if (action === "yank-url" || action === "yank-markdown") {
@@ -2913,18 +2964,18 @@ function install(): void {
         const prompt = commandPrompt;
         if (!prompt) return;
         if (prompt.kind === "regex") {
-            prompt.hint.textContent = prompt.regexMode === "split" ? "Enter split · Esc cancel" : "Enter select · Esc cancel";
+            prompt.hint.textContent = "";
             return;
         }
         if (prompt.completion && prompt.completion.candidates.length > 0) {
             const state = prompt.completion;
             const active = state.candidates[state.index >= 0 ? state.index : 0];
             if (prompt.kind === "url" && state.index < 0) {
-                prompt.hint.textContent = `Tab complete · ${state.candidates.length} place${state.candidates.length === 1 ? "" : "s"}`;
+                prompt.hint.textContent = `${state.candidates.length} place${state.candidates.length === 1 ? "" : "s"}`;
                 return;
             }
             if (prompt.kind === "command" && state.index < 0 && !prompt.input.value.trim()) {
-                prompt.hint.textContent = `Tab complete · ${state.candidates.length} commands`;
+                prompt.hint.textContent = `${state.candidates.length} commands`;
                 return;
             }
             if (active) {
@@ -2933,12 +2984,7 @@ function install(): void {
                 return;
             }
         }
-        if (prompt.kind !== "command") {
-            prompt.hint.textContent =
-                prompt.newTab ? "Enter open in new tab · Esc cancel" : "Enter open · Esc cancel";
-            return;
-        }
-        prompt.hint.textContent = "Enter run · Esc cancel";
+        prompt.hint.textContent = "";
     }
 
     function cycleCommandCompletion(prompt: CommandPrompt, delta: 1 | -1): void {
@@ -3213,7 +3259,7 @@ function install(): void {
             ["clipboard", "p open clipboard URL · P open in new tab · Esc cancel"],
             ["search", "/ forward · ? backward · n / N matches · zz / zt / zb align active match"],
             ["marks", "m{a-z} set mark · '{a-z} jump to mark · '' last jump"],
-            ["tabs", "t new · x close · X reopen · gt / gT next / prev · g0 / g$ first / last"],
+            ["tabs", "t new · :q / :tabclose close · X reopen · gt / gT next / prev · g0 / g$ first / last"],
             ["scroll", "j k h l · Ctrl-d / Ctrl-u · Ctrl-f / Ctrl-b · gg / ge / G"],
         ];
         for (const [label, keys] of rows) {
@@ -3325,7 +3371,6 @@ function install(): void {
 
         if (selectState) {
             if (event.altKey && !event.ctrlKey && !event.metaKey) {
-                hideSelectionInfo();
                 const letter = altKeyLetter(event);
                 if (letter === "p") {
                     consume(event);
@@ -3361,7 +3406,6 @@ function install(): void {
                 return;
             }
             if (!event.ctrlKey && !event.metaKey) {
-                hideSelectionInfo();
                 if (key === "Escape" || key === "v") {
                     consume(event);
                     clearSelectionState();

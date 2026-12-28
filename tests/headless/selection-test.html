@@ -205,6 +205,11 @@
                 statusMode() === "SEL" && shrunkChar.length === baseLength - 1,
                 `mode=${statusMode()} before=${baseLength} after=${shrunkChar.length}`
             );
+            check(
+                "selection keys stay in the info popup and out of the status bar",
+                shown(infoPanel()) && !statusInfo().includes("h/l/j/k") && statusInfo().startsWith("selected"),
+                `popup=${shown(infoPanel())} info=${statusInfo()}`
+            );
             press("l");
             const restoredChar = window.getSelection()?.toString() ?? "";
             check(
