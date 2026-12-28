@@ -108,14 +108,16 @@
                 `title=${gotoTitle} text=${gotoText}`
             );
             check(
-                "g shows pending key below one-line statusbar",
+                "g shows pending key inside one-line statusbar without shifting it",
                 shown(pending) &&
                     pending?.textContent === "g" &&
+                    pending?.closest("#elytra-status") === statusRoot() &&
                     Math.abs(statusRect.height - 30) < 0.5 &&
+                    Math.abs(statusRect.bottom - innerHeight) < 1 &&
                     Boolean(pendingRect) &&
-                    Math.abs(statusRect.bottom - (innerHeight - (pendingRect?.height ?? 0))) < 1 &&
-                    Math.abs((pendingRect?.bottom ?? 0) - innerHeight) < 1,
-                `pending=${pending?.textContent} status=${statusRect.bottom}/${statusRect.height} pendingRect=${pendingRect?.top}-${pendingRect?.bottom} height=${pendingRect?.height}`
+                    pendingRect.top >= statusRect.top - 1 &&
+                    pendingRect.bottom <= statusRect.bottom + 1,
+                `pending=${pending?.textContent} status=${statusRect.bottom}/${statusRect.height} pendingRect=${pendingRect?.top}-${pendingRect?.bottom}`
             );
             check(
                 "info popup sits above the statusbar",

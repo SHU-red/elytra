@@ -231,7 +231,7 @@ function install(): void {
     let ignoredOverride = false;
     let flashNote = "";
     let flashTimer = 0;
-    let pendingKeysEl: HTMLDivElement | null = null;
+    let pendingKeysEl: HTMLSpanElement | null = null;
     let keyInfoEl: HTMLDivElement | null = null;
     let completionEl: HTMLDivElement | null = null;
     let completionMenuEl: HTMLDivElement | null = null;
@@ -306,8 +306,10 @@ function install(): void {
     }
 
     function hidePrefixUi(): void {
-        if (status) status.root.classList.remove("is-pending");
-        if (pendingKeysEl) pendingKeysEl.classList.add("elytra-pending--hidden");
+        if (pendingKeysEl) {
+            pendingKeysEl.textContent = "";
+            pendingKeysEl.classList.add("elytra-pending--hidden");
+        }
         if (keyInfoEl) keyInfoEl.classList.add("elytra-info--hidden");
     }
 
@@ -367,7 +369,6 @@ function install(): void {
             pendingKeysEl.classList.remove("elytra-pending--hidden");
         }
         showInfoPopup(info.title, info.rows);
-        if (status) status.root.classList.add("is-pending");
     }
 
     function clearPrefix(): void {
@@ -856,6 +857,10 @@ function install(): void {
             if (!isActive()) openOptions();
             else openFind();
         });
+        const pending = document.createElement("span");
+        pending.id = "elytra-pending";
+        pending.className = "elytra-pending elytra-pending--hidden";
+        pending.setAttribute("aria-hidden", "true");
         const info = document.createElement("span");
         info.className = "elytra-status-info elytra-status-action";
         info.title = "Search page (/)";
@@ -871,13 +876,8 @@ function install(): void {
             }
             openFind();
         });
-        root.append(mode, title, spacer, site, findButton, info, brand, preset);
+        root.append(mode, title, spacer, site, findButton, info, pending, brand, preset);
         rootElement.appendChild(root);
-        const pending = document.createElement("div");
-        pending.id = "elytra-pending";
-        pending.className = "elytra-pending elytra-pending--hidden";
-        pending.setAttribute("aria-hidden", "true");
-        rootElement.appendChild(pending);
         pendingKeysEl = pending;
         const infoBox = document.createElement("div");
         infoBox.id = "elytra-info";
@@ -3208,7 +3208,7 @@ function install(): void {
         const rows: Array<[string, string]> = [
             ["selection", "v select block · V block hints · h/l/j/k adjust · i/o add sibling · Alt-p/n move · Alt-a all · Alt-o/i block · x/X rows · % whole · s regex · S split · y copy · Y link · Enter open · * search"],
             ["command", "o URL · O new tab · : command · Tab / Shift-Tab completion menu · :help · gu / gU up / root · gh home"],
-            ["key info", "g / y / m / ' / z opens key popup and pending-key strip · Esc cancel"],
+            ["key info", "g / y / m / ' / z opens key popup and highlights the pending key in the status bar · Esc cancel"],
             ["yank", "yy url · yt title · ym markdown · ys selection · yf link · yF markdown link"],
             ["clipboard", "p open clipboard URL · P open in new tab · Esc cancel"],
             ["search", "/ forward · ? backward · n / N matches · zz / zt / zb align active match"],
