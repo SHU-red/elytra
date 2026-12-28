@@ -1816,6 +1816,34 @@ function install(): void {
         applySelectionRange(range, targetStart, targetEnd, { start: targetStart, end: targetEnd });
     }
 
+    function selectLineAtPointer(): void {
+        const state = selectionEditingState();
+        if (!state) return;
+        const { parts, total } = state;
+        let offset: number | null = null;
+        if (lastPointer && lastPointer.x >= 0 && lastPointer.y >= 0 && lastPointer.x < innerWidth && lastPointer.y < innerHeight) {
+            const point = caretPointAt(lastPointer.x, lastPointer.y);
+            if (point) {
+                const part = parts.find(item => item.node === point.node);
+                if (part) offset = part.offset + Math.max(0, Math.min(point.offset, part.length));
+            }
+        }
+        const probe = offset ?? state.anchor;
+        const line = visualLineAt(parts, total, probe);
+        if (!line) {
+            selectCurrentLine();
+            return;
+        }
+        const range = rangeFromLinear(parts, total, line.start, line.end);
+        if (!range) return;
+        applySelectionRange(range, line.start, line.end, { start: line.start, end: line.end });
+    }
+
+    function startLineSelection(): void {
+        enterSelectionMode();
+        if (selectState) selectLineAtPointer();
+    }
+
     function extendToLineBounds(): void {
         const state = selectionEditingState();
         if (!state) return;
@@ -3026,6 +3054,7 @@ function install(): void {
                 if (args) navigateFromInput(args, true);
                 else sendTabAction("new");
                 break;
+            case "q":
             case "tabclose":
                 sendTabAction("close");
                 break;
@@ -3708,7 +3737,7 @@ function install(): void {
                 break;
             case "x":
                 consume(event);
-                sendTabAction("close");
+                startLineSelection();
                 break;
             case "X":
                 consume(event);

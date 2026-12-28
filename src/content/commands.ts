@@ -36,6 +36,7 @@ export const COMMAND_SPECS: readonly CommandSpec[] = [
     { name: "open", usage: "<url>", description: "Open a URL or search query in the current tab." },
     { name: "tabnew", usage: "[url]", description: "Open a new tab, optionally at a URL." },
     { name: "tabclose", usage: "", description: "Close the active tab." },
+    { name: "q", usage: "", description: "Close the active tab (alias for :tabclose)." },
     { name: "tabnext", usage: "", description: "Activate the next tab." },
     { name: "tabprevious", usage: "", description: "Activate the previous tab." },
     { name: "back", usage: "", description: "Go back in history." },

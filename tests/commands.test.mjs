@@ -95,6 +95,7 @@ check(
 check("command completion returns null for unknown commands", commandCompletion("zzz"), null);
 check("start page URL targets Ladybird start page", START_PAGE_URL, "about:newtab");
 check("command completion includes home", commandCompletion("ho")?.candidates.map(candidate => candidate.value), ["home"]);
+check("command completion includes q tab close", commandCompletion("q")?.candidates.map(candidate => candidate.value), ["q"]);
 check(
     "command completion fuzzy matches command names",
     commandCompletion("tbn")?.candidates.map(candidate => candidate.value),

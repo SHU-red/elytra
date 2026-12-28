@@ -26,11 +26,11 @@ Requires **Ladybird 2026.52+**.
 ## What it does
 
 - **Hints** — `f` links, `F` background tab, `gw` Helix alias, `yf` / `yF` copy link URL / Markdown link.
-- **Input & selection** — `i` / `gi` focus first field; `v` commits the pointer/viewport block selection immediately (`h` / `l` adjust by character, `j` / `k` by visual line, `i` / `o` add previous / next sibling block, `Alt-p` / `Alt-n` move selection, `Alt-a` all siblings, `Alt-o` / `Alt-i` expand / shrink block, `%` main content, `s` regex select, `S` split, `x` / `X` / `Alt-x` row / line bounds); `V` smart block hints; `y` copy, `Y` copy link, `Enter` open, `*` search selection.
+- **Input & selection** — `i` / `gi` focus first field; `v` commits the pointer/viewport block selection immediately (`h` / `l` adjust by character, `j` / `k` by visual line, `i` / `o` add previous / next sibling block, `Alt-p` / `Alt-n` move selection, `Alt-a` all siblings, `Alt-o` / `Alt-i` expand / shrink block, `%` main content, `s` regex select, `S` split, `x` / `X` / `Alt-x` row / line bounds); `V` smart block hints; `y` copy, `Y` copy link, `Enter` open, `*` search selection. `x` in normal mode also starts row/line selection.
 - **Clipboard & yank** — `yy` URL, `yt` title, `ym` Markdown, `ys` selection; `p` / `P` open clipboard URL.
 - **Find** — `/` forward, `?` backward, `*` selection, `Enter` lock/open link, `n` / `N` matches, clickable match rail, `zz` / `zt` / `zb` align.
-- **Command & URL** — `o` / `O` prompt prefilled with current URL and Helix-style completion menu over browser history/bookmarks; `:` command menu with fuzzy command list, docs box and `Tab` / `Shift-Tab` cycling; `gu` / `gU` path up/root, `gh` / `gH` browser start page, `:home [new]`.
-- **Navigation & modes** — scroll container aware (`j/k/h/l`, `Ctrl-d/u`, `Ctrl-f/b`, `gg/ge/G`), Helix-style key info popup and pending-key strip for `g`/`y`/`m`/`'`/`z`, marks (`m{a-z}`, `'{a-z}`, `''`), tabs (`t/x/X`, `gt/gT`, `g0/g$`), `Shift-Esc` pause, ignore lists, markdown/path/port wildcards, clickable status bar, open shadow DOM support.
+- **Command & URL** — `o` / `O` prompt prefilled with current URL and Helix-style completion menu over browser history/bookmarks; `:` command menu with fuzzy command list, docs box and `Tab` / `Shift-Tab` cycling; `:q` / `:tabclose` close the active tab; `gu` / `gU` path up/root, `gh` / `gH` browser start page, `:home [new]`.
+- **Navigation & modes** — scroll container aware (`j/k/h/l`, `Ctrl-d/u`, `Ctrl-f/b`, `gg/ge/G`), Helix-style key info popup and pending-key strip for `g`/`y`/`m`/`'`/`z`, marks (`m{a-z}`, `'{a-z}`, `''`), tabs (`t` new, `X` reopen, `:q` / `:tabclose` close, `gt/gT`, `g0/g$`), `Shift-Esc` pause, ignore lists, markdown/path/port wildcards, clickable status bar, open shadow DOM support.
 
 Full keybind table lives in Options; `g?` or `:help` opens the in-page reference. Preset: **Helix (`hx`, default)** / **Vim (`vim`)**.
 

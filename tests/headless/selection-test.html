@@ -164,6 +164,15 @@
                 `info=${shown(infoPanel())} pending=${shown(pendingStrip())} mode=${statusMode()}`
             );
 
+            const normalX = press("x");
+            const normalXSelection = window.getSelection()?.toString() ?? "";
+            check(
+                "normal x selects a row/line and enters SEL instead of closing the tab",
+                normalX.defaultPrevented && statusMode() === "SEL" && normalXSelection.trim().length > 0,
+                `prevented=${normalX.defaultPrevented} mode=${statusMode()} selection=${JSON.stringify(normalXSelection)}`
+            );
+            press("Escape");
+
             // Block hints moved to V; smart semantic collection skips page chrome and groups comments.
             press("V");
             check(

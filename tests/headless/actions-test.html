@@ -225,7 +225,7 @@
             check(
                 "colon opens the Helix-style completion menu with all commands",
                 shown(document.getElementById("elytra-completion")) &&
-                    completionItems().length === 14 &&
+                    completionItems().length === 15 &&
                     completionItems()[0]?.textContent === "open" &&
                     !shown(completionDoc()),
                 `shown=${shown(document.getElementById("elytra-completion"))} items=${completionItems().length} first=${completionItems()[0]?.textContent ?? "missing"} doc=${shown(completionDoc())}`

@@ -75,7 +75,7 @@
                     <tr><th scope="row">Add sibling block</th><td><code>i</code> previous · <code>o</code> next</td><td><code>i</code> previous · <code>o</code> next</td></tr>
                     <tr><th scope="row">Move / select all siblings</th><td><code>Alt-p</code> / <code>Alt-n</code> · <code>Alt-a</code></td><td><code>Alt-p</code> / <code>Alt-n</code> · <code>Alt-a</code></td></tr>
                     <tr><th scope="row">Expand / shrink selection block</th><td><code>Alt-o</code> / <code>Alt-i</code></td><td><code>Alt-o</code> / <code>Alt-i</code></td></tr>
-                    <tr><th scope="row">Select row / line bounds</th><td><code>x</code> · <code>X</code> · <code>Alt-x</code></td><td><code>x</code> · <code>X</code> · <code>Alt-x</code></td></tr>
+                    <tr><th scope="row">Select row / line bounds</th><td><code>x</code> (normal or SEL) · <code>X</code> · <code>Alt-x</code></td><td><code>x</code> (normal or SEL) · <code>X</code> · <code>Alt-x</code></td></tr>
                     <tr><th scope="row">Copy selection / link</th><td><code>y</code> / <code>Y</code></td><td><code>y</code> / <code>Y</code></td></tr>
                     <tr><th scope="row">Open link in block</th><td><code>Enter</code></td><td><code>Enter</code></td></tr>
                     <tr><th scope="row">Copy URL / title / Markdown</th><td><code>yy</code> / <code>yt</code> / <code>ym</code></td><td><code>yy</code> / <code>yt</code> / <code>ym</code></td></tr>
@@ -94,7 +94,7 @@
                     <tr class="key-group-row"><th colspan="3" scope="colgroup">Command &amp; URL</th></tr>
                     <tr><th scope="row">URL prompt current / new tab</th><td><code>o</code> / <code>O</code> (empty <code>Enter</code> = browser start page)</td><td><code>o</code> / <code>O</code> (empty <code>Enter</code> = browser start page)</td></tr>
                     <tr><th scope="row">Browser start page</th><td><code>gh</code> current · <code>gH</code> new tab · <code>:home [new]</code></td><td><code>gh</code> current · <code>gH</code> new tab · <code>:home [new]</code></td></tr>
-                    <tr><th scope="row">Command line</th><td><code>:</code> <code>open</code>, <code>tabnew</code>, <code>find</code>, <code>yank</code>, <code>ignore</code>, <code>set</code>, <code>help</code>, <code>home</code></td><td><code>:</code> same commands</td></tr>
+                    <tr><th scope="row">Command line</th><td><code>:</code> <code>open</code>, <code>tabnew</code>, <code>q</code>/<code>tabclose</code>, <code>find</code>, <code>yank</code>, <code>ignore</code>, <code>set</code>, <code>help</code>, <code>home</code></td><td><code>:</code> same commands</td></tr>
                     <tr><th scope="row">Completion menu (commands, history, bookmarks)</th><td><code>Tab</code> / <code>Shift-Tab</code></td><td><code>Tab</code> / <code>Shift-Tab</code></td></tr>
                     <tr><th scope="row">Path up / site root</th><td><code>gu</code> / <code>gU</code></td><td><code>gu</code> / <code>gU</code></td></tr>
 
@@ -108,7 +108,8 @@
 
                     <tr class="key-group-row"><th colspan="3" scope="colgroup">Marks &amp; tabs</th></tr>
                     <tr><th scope="row">Set mark / jump to mark / last jump</th><td><code>m{a-z}</code> · <code>'{a-z}</code> · <code>''</code></td><td><code>m{a-z}</code> · <code>'{a-z}</code> · <code>''</code></td></tr>
-                    <tr><th scope="row">New / close / reopen tab</th><td><code>t</code> / <code>x</code> / <code>X</code></td><td><code>t</code> / <code>x</code> / <code>X</code></td></tr>
+                    <tr><th scope="row">New / reopen tab</th><td><code>t</code> / <code>X</code></td><td><code>t</code> / <code>X</code></td></tr>
+                    <tr><th scope="row">Close tab</th><td><code>:q</code> or <code>:tabclose</code></td><td><code>:q</code> or <code>:tabclose</code></td></tr>
                     <tr><th scope="row">Next / previous / first / last tab</th><td><code>gt</code> / <code>gT</code> / <code>g0</code> / <code>g$</code></td><td><code>gt</code> / <code>gT</code> / <code>g0</code> / <code>g$</code></td></tr>
 
                     <tr class="key-group-row"><th colspan="3" scope="colgroup">Page</th></tr>
@@ -153,7 +154,7 @@
             <p id="ignored-status" class="save-status" role="status"></p>
         </section>
 
-        <footer class="foot">elytra <span class="dot">·</span> v0.9.7</footer>
+        <footer class="foot">elytra <span class="dot">·</span> v0.9.8</footer>
     </main>
     <script src="options.js"></script>
 </body>
