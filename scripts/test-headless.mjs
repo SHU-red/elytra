@@ -30,6 +30,7 @@ const ladybird = detectLadybird();
 console.log(`Ladybird: ${ladybird.label}`);
 const extensionId = await readExtensionId();
 const server = await startTestServer();
+const frameServer = await startTestServer();
 const stage = await stageExtension(distDir, ladybird.flatpak);
 let ok = true;
 let helixProfile = null;
@@ -68,6 +69,12 @@ try {
         url: `${server.baseUrl}/selection-test.html`,
     });
     ok = summarize("selection", selection.output) && ok;
+    const iframe = await runText(ladybird, {
+        extDir: stage.dir,
+        profileDir: helixProfile.dir,
+        url: `${server.baseUrl}/iframe-test.html?frame=${encodeURIComponent(`${frameServer.baseUrl}/iframe-child.html`)}`,
+    });
+    ok = summarize("iframe", iframe.output) && ok;
 } finally {
     await helixProfile?.cleanup();
 }
@@ -122,6 +129,7 @@ try {
 } finally {
     await stage.cleanup();
     await server.close();
+    await frameServer.close();
 }
 
 if (!ok) process.exit(1);

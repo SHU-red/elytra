@@ -482,9 +482,10 @@ function install(): void {
     }
 
     function ensureStatusBar(): void {
-        if (status) return;
+        if (status || window !== window.top) return;
         const rootElement = document.documentElement;
         if (!rootElement) return;
+        rootElement.classList.add("elytra-top");
         const root = document.createElement("div");
         root.id = "elytra-status";
         const mode = document.createElement("span");

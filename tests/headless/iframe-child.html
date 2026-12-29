@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Elytra iframe child target</title>
+    <style>
+        body { margin: 8px; font: 14px/1.4 sans-serif; }
+        button { width: 200px; height: 40px; }
+    </style>
+</head>
+<body>
+    <button id="accept" type="button">Accept All</button>
+    <script>
+        window.__clicked = false;
+        const accept = document.getElementById("accept");
+        accept.addEventListener("click", () => {
+            window.__clicked = true;
+        });
+        accept.focus();
+
+        const lines = [];
+        function check(name, condition, detail = "") {
+            lines.push(`${condition ? "PASS" : "FAIL"} ${name}${detail ? `: ${detail}` : ""}`);
+        }
+        function press(key) {
+            const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+            accept.dispatchEvent(event);
+        }
+        function runTests() {
+            check("child frame has no status bar", !document.getElementById("elytra-status"));
+            press("f");
+            const badges = Array.from(document.querySelectorAll(".elytra-hint"));
+            const visible = badges.filter(badge => getComputedStyle(badge).display !== "none");
+            check("hint badges render in child frame", visible.length === 1, `count=${visible.length}`);
+            const style = visible[0] ? getComputedStyle(visible[0]) : null;
+            check("hint badge styled in child frame", style?.position === "fixed", style?.position ?? "none");
+            press("a");
+            press("a");
+            check("hint click activates child button", window.__clicked === true);
+            check("hint layer removed after activation", !document.getElementById("elytra-hint-layer"));
+        }
+        runTests();
+        parent.postMessage({ source: "elytra-iframe-test", lines }, "*");
+    </script>
+</body>
+</html>

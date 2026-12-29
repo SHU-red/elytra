@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Elytra iframe hints test</title>
+    <style>
+        body { margin: 24px; font: 16px/1.5 sans-serif; }
+        iframe { width: 400px; height: 200px; border: 1px solid #888; }
+        #results { white-space: pre; font: 12px/1.4 monospace; }
+    </style>
+</head>
+<body>
+    <img src="/slow.png" alt="" width="1" height="1">
+    <pre id="results"></pre>
+    <script>
+        const lines = [];
+        const results = document.getElementById("results");
+        const frameUrl = new URLSearchParams(location.search).get("frame");
+
+        function finish() {
+            const failures = lines.filter(line => line.startsWith("FAIL"));
+            lines.push(failures.length === 0 ? "SUMMARY: ALL PASS" : `SUMMARY: ${failures.length} FAILED`);
+            results.textContent = lines.join("\n");
+        }
+        function fail(name, detail = "") {
+            lines.push(`FAIL ${name}${detail ? `: ${detail}` : ""}`);
+            finish();
+        }
+        window.addEventListener("message", event => {
+            if (event.data?.source !== "elytra-iframe-test" || !Array.isArray(event.data.lines)) return;
+            lines.push(
+                document.getElementById("elytra-status")
+                    ? "PASS top frame has status bar"
+                    : "FAIL top frame has status bar"
+            );
+            lines.push(...event.data.lines);
+            finish();
+        });
+        setTimeout(() => {
+            if (!results.textContent) fail("cross-origin iframe never posted results");
+        }, 1500);
+        // Sourcepoint inserts its banner iframe at runtime, after load; mirror that.
+        setTimeout(() => {
+            const frame = document.createElement("iframe");
+            frame.title = "Banner frame";
+            frame.src = frameUrl;
+            document.body.appendChild(frame);
+        }, 50);
+        if (!frameUrl) fail("missing frame query parameter");
+    </script>
+</body>
+</html>
