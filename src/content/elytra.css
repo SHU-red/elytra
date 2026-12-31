@@ -28,15 +28,19 @@
     --hx-font: ui-monospace, "JetBrains Mono", "Fira Code", "SF Mono", Menlo, Consolas, monospace;
 }
 
-/* Keep top-frame page content and footers clear of the fixed 30px status bar. */
+/* Reserve the 26px status bar inside page layout instead of covering content. */
 html.elytra-top body {
     box-sizing: border-box !important;
-    border-bottom: 30px solid transparent !important;
+    border-bottom: 26px solid transparent !important;
 }
 
-.elytra-top .elytra-scroll-clearance {
+.elytra-top .elytra-bottom-clearance {
     box-sizing: border-box !important;
-    padding-bottom: calc(var(--elytra-clearance-base, 0px) + 30px) !important;
+    border-bottom: 26px solid transparent !important;
+}
+
+.elytra-top .elytra-fixed-clearance {
+    margin-bottom: 26px !important;
 }
 
 #elytra-status {
@@ -44,7 +48,7 @@ html.elytra-top body {
     left: 0 !important;
     right: 0 !important;
     bottom: 0 !important;
-    height: 30px !important;
+    height: 26px !important;
     box-sizing: border-box !important;
     display: flex !important;
     align-items: center !important;
@@ -57,7 +61,7 @@ html.elytra-top body {
     font: 600 13px/1 var(--hx-font) !important;
     letter-spacing: 0.015em !important;
     z-index: 2147483647 !important;
-    pointer-events: none !important;
+    pointer-events: auto !important;
     user-select: none !important;
     white-space: nowrap !important;
 }
@@ -448,7 +452,7 @@ html.elytra-top body {
 #elytra-info {
     position: fixed !important;
     right: 8px !important;
-    bottom: 38px !important;
+    bottom: 34px !important;
     display: block !important;
     min-width: 170px !important;
     max-width: min(420px, calc(100vw - 16px)) !important;
@@ -473,7 +477,7 @@ html.elytra-top body {
 #elytra-completion {
     position: fixed !important;
     left: 10px !important;
-    bottom: 38px !important;
+    bottom: 34px !important;
     display: flex !important;
     flex-direction: column !important;
     gap: 6px !important;
@@ -677,7 +681,7 @@ html.elytra-top body {
 #elytra-find-index {
     position: fixed !important;
     top: 10px !important;
-    bottom: 44px !important;
+    bottom: 40px !important;
     right: 18px !important;
     width: 14px !important;
     z-index: 2147483646 !important;

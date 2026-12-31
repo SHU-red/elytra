@@ -49,7 +49,7 @@ try {
         url: `${server.baseUrl}/internal-scroll.html`,
     });
     ok = summarize("scroll", scroll.output) && ok;
-    for (const layoutPage of ["layout-root", "layout-short", "layout-inner"]) {
+    for (const layoutPage of ["layout-root", "layout-short", "layout-inner", "layout-flex"]) {
         const layout = await runText(ladybird, {
             extDir: stage.dir,
             profileDir: helixProfile.dir,

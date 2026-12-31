@@ -343,7 +343,7 @@ export function handleKeyDown(event: KeyboardEvent, ctx: KeyDispatchContext): vo
         else ctx.clearFind();
         return;
     }
-    if (key === "/" && !event.shiftKey && !prefix) {
+    if (key === "/" && !prefix) {
         ctx.consume(event);
         ctx.openFind(1);
         return;
@@ -500,7 +500,7 @@ export function handleKeyDown(event: KeyboardEvent, ctx: KeyDispatchContext): vo
         ctx.startPrefix("m");
         return;
     }
-    if (key === "'" && !event.shiftKey) {
+    if (key === "'") {
         ctx.consume(event);
         ctx.startPrefix("'");
         return;

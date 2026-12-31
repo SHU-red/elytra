@@ -50,7 +50,7 @@
             const app = document.getElementById("app");
             const bar = document.getElementById("elytra-status")?.getBoundingClientRect();
             const footerRect = footer.getBoundingClientRect();
-            check("statusbar is present", Boolean(bar) && Math.abs(bar.height - 30) < 0.5);
+            check("statusbar is present", Boolean(bar) && Math.abs(bar.height - 26) < 0.5);
             check(
                 "100vh inner scroller footer is not covered by the statusbar",
                 Boolean(bar) && app.scrollTop > 0 && footerRect.bottom <= bar.top + 0.5 && footerRect.top >= 0,

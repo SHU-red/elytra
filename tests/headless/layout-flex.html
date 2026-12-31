@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Elytra 100vh flex layout test</title>
+    <style>
+        html, body { margin: 0; height: 100%; }
+        body { display: flex; font: 13px sans-serif; }
+        #side { width: 190px; flex: 0 0 190px; height: 100vh; overflow-y: auto; border-right: 1px solid #ccc; }
+        #side-content { height: 1200px; }
+        #col { flex: 1; min-width: 0; display: flex; flex-direction: column; height: 100vh; }
+        #sf { padding: 4px 6px; border-bottom: 1px solid #ccc; }
+        #where { padding: 3px 8px; border-bottom: 1px solid #ccc; }
+        #main { flex: 1; overflow-y: auto; }
+        #list { min-height: 100%; }
+        .row { height: 40px; border-bottom: 1px solid #ddd; padding: 3px 8px; box-sizing: border-box; }
+        #pagebar { position: fixed; right: 0; bottom: 0; width: 120px; height: 32px; background: #333; color: #fff; z-index: 5; }
+        #results { position: fixed; left: 0; top: 0; margin: 0; font: 12px/1.4 monospace; white-space: pre; z-index: 10; background: rgba(255,255,255,.85); }
+    </style>
+</head>
+<body>
+    <div id="side"><div id="side-content">side</div></div>
+    <div id="col">
+        <div id="sf">search</div>
+        <div id="where">where</div>
+        <div id="main"><div id="list"></div></div>
+    </div>
+    <div id="pagebar">page bar</div>
+    <pre id="results"></pre>
+    <script>
+        const list = document.getElementById("list");
+        for (let i = 0; i < 40; i++) {
+            const row = document.createElement("div");
+            row.className = "row";
+            row.textContent = `row ${i + 1}`;
+            list.append(row);
+        }
+        const lines = [];
+        const results = document.getElementById("results");
+        const side = document.getElementById("side");
+        const main = document.getElementById("main");
+        const pagebar = document.getElementById("pagebar");
+        const rows = [...document.querySelectorAll(".row")];
+
+        function check(name, condition, detail = "") {
+            lines.push(`${condition ? "PASS" : "FAIL"} ${name}${detail ? `: ${detail}` : ""}`);
+        }
+        function press(key, options = {}) {
+            const event = new KeyboardEvent("keydown", {
+                key,
+                code: options.code ?? "",
+                bubbles: true,
+                cancelable: true,
+                shiftKey: Boolean(options.shift),
+                ctrlKey: Boolean(options.ctrl),
+                altKey: Boolean(options.alt),
+                metaKey: Boolean(options.meta),
+            });
+            (options.target ?? window).dispatchEvent(event);
+            return event;
+        }
+        function finish() {
+            const failures = lines.filter(line => line.startsWith("FAIL"));
+            lines.push(failures.length === 0 ? "SUMMARY: ALL PASS" : `SUMMARY: ${failures.length} FAILED`);
+            results.textContent = lines.join("\n");
+        }
+        function scrollportBottom(el) {
+            return el.getBoundingClientRect().top + el.clientHeight;
+        }
+        function runTests() {
+            const bar = document.getElementById("elytra-status")?.getBoundingClientRect();
+            if (!bar) {
+                lines.push("FAIL statusbar never appeared");
+                finish();
+                return;
+            }
+            check("statusbar height is 26px", Math.abs(bar.height - 26) < 0.5, `height=${bar.height}`);
+            check(
+                "100vh flex main scrollport ends above the statusbar",
+                scrollportBottom(main) <= bar.top + 0.5,
+                `mainBottom=${scrollportBottom(main)} barTop=${bar.top}`
+            );
+            check(
+                "100vh sidebar scrollport ends above the statusbar",
+                scrollportBottom(side) <= bar.top + 0.5,
+                `sideBottom=${scrollportBottom(side)} barTop=${bar.top}`
+            );
+            check(
+                "fixed page bar is moved above the statusbar",
+                pagebar.getBoundingClientRect().bottom <= bar.top + 0.5,
+                `pagebarBottom=${pagebar.getBoundingClientRect().bottom} barTop=${bar.top}`
+            );
+            const barHit = document.elementFromPoint(innerWidth / 2, innerHeight - 4);
+            check(
+                "statusbar captures pointer instead of hovering the page",
+                barHit?.closest("#elytra-status") !== null,
+                `hit=${barHit?.id || barHit?.tagName}`
+            );
+
+            press("g");
+            press("e");
+            const lastAfterKey = rows.at(-1).getBoundingClientRect();
+            check(
+                "ge scrolls the inner flex scroller clear of the statusbar",
+                main.scrollTop > 0 && lastAfterKey.bottom <= bar.top + 0.5 && lastAfterKey.top >= 0,
+                `scrollTop=${main.scrollTop} last=${lastAfterKey.top}-${lastAfterKey.bottom} barTop=${bar.top}`
+            );
+            main.scrollTop = 0;
+            main.scrollTop = main.scrollHeight;
+            const lastAfterManual = rows.at(-1).getBoundingClientRect();
+            check(
+                "manual scroll to the end keeps the last pixel above the statusbar",
+                lastAfterManual.bottom <= bar.top + 0.5 && lastAfterManual.top >= 0,
+                `last=${lastAfterManual.top}-${lastAfterManual.bottom} barTop=${bar.top}`
+            );
+        }
+        function begin() {
+            const started = Date.now();
+            (function waitForBar() {
+                if (document.getElementById("elytra-status")) {
+                    runTests();
+                    finish();
+                    return;
+                }
+                if (Date.now() - started > 1500) {
+                    lines.push("FAIL statusbar never appeared");
+                    finish();
+                    return;
+                }
+                setTimeout(waitForBar, 25);
+            })();
+        }
+        if (document.readyState === "loading") window.addEventListener("DOMContentLoaded", begin, { once: true });
+        else begin();
+    </script>
+</body>
+</html>

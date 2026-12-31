@@ -31,7 +31,7 @@
         function runTests() {
             const bar = document.getElementById("elytra-status")?.getBoundingClientRect();
             const footerRect = footer.getBoundingClientRect();
-            check("statusbar is present", Boolean(bar) && Math.abs(bar.height - 30) < 0.5);
+            check("statusbar is present", Boolean(bar) && Math.abs(bar.height - 26) < 0.5);
             check(
                 "short root page footer is visible above the statusbar without scrolling",
                 Boolean(bar) && footerRect.bottom <= bar.top + 0.5 && footerRect.top >= 0,

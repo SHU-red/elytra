@@ -1,6 +1,6 @@
 {
   "name": "elytra",
-  "version": "0.9.13",
+  "version": "0.9.14",
   "private": true,
   "type": "module",
   "description": "Helix-inspired modal keyboard navigation for the Ladybird browser.",

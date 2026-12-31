@@ -24,7 +24,7 @@ import {
     normalizeIgnoredPatterns,
 } from "./pattern";
 import { FIELD_TYPES, deepActiveElement, isEditable, isVisible, queryAllDeep } from "./dom";
-import { createPageController, scrollTarget } from "./page";
+import { STATUS_BAR_HEIGHT, createPageController, scrollTarget } from "./page";
 import {
     cycleCommandCompletion,
     hideCompletionMenu,
@@ -80,7 +80,7 @@ function install(): void {
     let placeSearchSeq = 0;
     const completionView: CompletionView = { root: null, menu: null, doc: null };
     const page = createPageController(
-        () => (status ? status.root.getBoundingClientRect().top : innerHeight - 30),
+        () => (status ? status.root.getBoundingClientRect().top : innerHeight - STATUS_BAR_HEIGHT),
         () => lastPointer
     );
     const { ensureScrollClearance, refreshScrollClearance, scrollByOffset, scrollToTop, scrollToBottom } = page;

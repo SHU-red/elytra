@@ -129,7 +129,7 @@
             check(
                 "statusbar exists and is compact",
                 Boolean(document.getElementById("elytra-status")) &&
-                    Math.abs((document.getElementById("elytra-status")?.getBoundingClientRect().height ?? 0) - 30) < 0.5,
+                    Math.abs((document.getElementById("elytra-status")?.getBoundingClientRect().height ?? 0) - 26) < 0.5,
                 `height=${document.getElementById("elytra-status")?.getBoundingClientRect().height}`
             );
             check("statusbar initial mode", statusMode() === "NOR", statusMode());
@@ -353,6 +353,14 @@
 
             link1Clicks = 0;
             link2Clicks = 0;
+            press("/", { shift: true });
+            const shiftedFindInput = document.getElementById("elytra-find-input");
+            check(
+                "shifted slash (German Shift+7) opens the search bar",
+                Boolean(shiftedFindInput) && document.activeElement === shiftedFindInput && statusMode() === "FIND",
+                `input=${Boolean(shiftedFindInput)} active=${document.activeElement?.id || document.activeElement?.tagName} mode=${statusMode()}`
+            );
+            press("Escape");
             press("/");
             const findInput = document.getElementById("elytra-find-input");
             const link1RectBefore = document.getElementById("link1")?.getBoundingClientRect();
